@@ -94,3 +94,9 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
    they affect and how they change is NOT decided yet and will be defined together; the current code stays until then.
 3. Phase 3: businesses, property, money laundering, courts and lawyers.
 4. Phase 4: art, sound, balance, store release (Capacitor).
+
+Task for later (not scheduled, not final): implement the "Noir Dossier" redesign in the game. The design is in the
+artifact https://claude.ai/artifact/UbaNMiJxAhJLJSv6YU5dDM (screens: main child/adult, event, outcome, death and
+death certificate, fight, sneak, safe, memory, profile); brief and the owner's feedback are in the chat "Igra dizajn pristup".
+The design is NOT final: the owner may still change it, and safe, memory and profile were not reviewed yet.
+Port only the look; game rules and numbers stay as in the code (the design's sample texts and numbers do not count).
