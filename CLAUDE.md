@@ -150,7 +150,7 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   Same layout in every life (the places are always there), but a different state each life: who holds what, who the
   boss is, how strong everyone is.
   Every place carries: its type and moves, an owner (a living person who remembers what the player did), a protector
-  (whom it pays; a family's territory is simply the places paying it) and a value (how much a robbery, a racket or
+  (whom it pays, or nobody: the slot can be empty; a family's territory is simply the places paying it) and a value (how much a robbery, a racket or
   ownership brings). A changing state (new owner, ruin, fire, closing) comes later with the living world.
   First set of places, only those the owner is sure about: school, doctor's office, basic businesses, bank (the place
   exists first; stealing, buying and owning are developed later), prison. Gym: maybe not in the first version. Family
@@ -177,6 +177,10 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   Doctor's office, not confirmed (the owner named two options): one office with one action, treatment (pay, HP
   comes back), where who the doctor is matters little; or two offices to choose from, where whether a doctor reports
   you depends on the doctor's traits and opinion of the player. Proposed: the first now, the second later.
+  Businesses: robbing a business is one concept, designed separately later; inside it the player picks the kind of
+  job (e.g. petty theft, a night break-in, a daytime robbery or something else; the kinds are not fixed). For now
+  only its existence is agreed. Racket: agreed; it also affects the owner (a living person); details to design.
+  Buying is its own independent concept: what and where the character can buy is planned separately.
   School (first version): a place with actions that can change stats, and a group of living people (the pupils)
   whose relations with the player can come to mean something during the game.
   The character has no place of its own in the city at first (the whole city is equally near). When buying a home is
