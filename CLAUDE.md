@@ -63,7 +63,8 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
 
 ## Vision (owner's decisions, planned top-down; details of each concept are still to be designed together)
 - Scope: everything defined here is defined for the FIRST version of the game. Any concept can be worked out in more
-  detail in later versions, so keep each first version simple and extensible.
+  detail in later versions, so keep each first version simple and extensible. Anything marked "not confirmed" is not
+  a decision: do not build it until the owner confirms it.
 - Feeling: power first (rise and dominance), story second (every life a different anecdote). A crime-world simulation with many directions.
 - No winning. Every direction has a top position, but reaching it is not victory and it can be lost (betrayal, coup, con).
   A life is scored at its end: separate records plus a final title. Measured for sure: money, reputation/fear, highest
@@ -71,7 +72,7 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
 - Directions: inside someone else's organization, solo, own organization (all three certain). Running through all three,
   as real concepts to design later (not "just pay"): from the shadows (bought officials) and the double game (secret loyalty, rats).
   Specialist (a name in one craft that unlocks or eases things): later. The law is a constant force, not a direction.
-  No "retire/exit" storyline. Legacy (a child inherits, universal across directions): undecided.
+  A "retire/exit" storyline: not confirmed (read as a no from the owner's answer, never confirmed). Legacy (a child inherits, universal across directions): undecided.
 - Driver: the player's own ambition plus opportunities the world keeps offering. No imposed personal motive. What you
   build is never safe and does not grow linearly: the player must react and adapt (no generic decay for standing still).
 - Stages: status opens new things and has priority, but age also counts in the math and in what happens.
@@ -162,7 +163,7 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   Cheating: not for now.
   Person actions toward a pupil agreed for the first version: befriend (opinion up), take a lunch (a little money
   and respect, soul down, the victim's opinion down, may end in a fight), challenge to a fight (the existing fight
-  minigame; the outcome moves respect and opinion). Probably also: ask for help with studying (the smarter that
+  minigame; the outcome moves respect and opinion). Maybe also (not confirmed): ask for help with studying (the smarter that
   pupil is, the more smarts the player gains). Help, threaten, ask a favor: not for now.
   The class has six to eight pupils in the first version, each a living person.
   Elementary school lasts to about 14 or 15; after it the player may choose to enroll in high school (optional).
@@ -173,9 +174,9 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   harder to reach), expulsion (too many heavier offences: school ends early, high school is closed).
   After school the pupils stay: for now the game just keeps them and their opinion of the player, without a role.
   The main goal is that they hold a role later in life, given to them as the concepts they can appear in get built.
-  Doctor's office: one office in the first version with one action, treatment (pay, HP comes back), and who the
-  doctor is matters little. Later goal: two offices to choose from, where whether a doctor reports you depends on
-  the doctor's traits and opinion of the player. Build the first one so the second is easy to add.
+  Doctor's office, not confirmed (the owner named two options): one office with one action, treatment (pay, HP
+  comes back), where who the doctor is matters little; or two offices to choose from, where whether a doctor reports
+  you depends on the doctor's traits and opinion of the player. Proposed: the first now, the second later.
   School (first version): a place with actions that can change stats, and a group of living people (the pupils)
   whose relations with the player can come to mean something during the game.
   The character has no place of its own in the city at first (the whole city is equally near). When buying a home is
