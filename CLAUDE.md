@@ -181,6 +181,10 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   job (e.g. petty theft, a night break-in, a daytime robbery or something else; the kinds are not fixed). For now
   only its existence is agreed. Racket: agreed; it also affects the owner (a living person); details to design.
   Buying is its own independent concept: what and where the character can buy is planned separately.
+  Bank (first version): a place with an owner, a protector (the slot may be empty) and a value; it can be bought
+  (through the buying concept), money can be laundered through it, and it is tied to the robbery concept. No credit
+  or similar services for now (an account for keeping money was not chosen either). Laundering itself (dirty and
+  clean money, how it is washed) is still to be designed.
   School (first version): a place with actions that can change stats, and a group of living people (the pupils)
   whose relations with the player can come to mean something during the game.
   The character has no place of its own in the city at first (the whole city is equally near). When buying a home is
