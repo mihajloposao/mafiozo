@@ -160,8 +160,11 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   cheat), person actions belong to one living person (befriend, take a lunch, challenge to a fight).
   Person actions: one shared base set that works on every living person, plus additions per role. The base holds
   only actions whose meaning is the same with everyone; anything whose meaning depends on the concept (violence:
-  bullying at school, taking someone out in a family) is a role addition. Base for now: befriend (proposed, not
-  confirmed). Additions: pupil: take a lunch, challenge to a fight; business owner: racket; inmate: still open.
+  bullying at school, taking someone out in a family) is a role addition. Base agreed for the first version:
+  befriend (opinion slowly up), give a gift (costs money, opinion up faster), insult (opinion down; respect up or
+  down depending on whom), pickpocket (secretly take money; if caught, opinion down and a dossier entry). For later
+  iterations: flatter, apologize, gossip, ask around, lend money, ask for a loan. Additions: pupil: take a lunch,
+  challenge to a fight; business owner: racket; inmate: still open.
   School place actions agreed for the first version: study (smarts up), PE (strength up), skip class (respect up,
   smarts down, the teacher may catch you), theft from the locker room (money up, soul down, respect down if caught).
   Cheating: not for now.
