@@ -185,10 +185,13 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   (through the buying concept), money can be laundered through it, and it is tied to the robbery concept. No credit
   or similar services for now (an account for keeping money was not chosen either). Laundering itself (dirty and
   clean money, how it is washed) is still to be designed.
-  Prison (first version): a place like the school: its own place actions (which ones is still to be decided), a
+  Prison (first version): a place like the school: its own place actions (listed below), a
   group of living inmates whose relations can matter later (they can get roles outside, like the pupils), and its
   own dossier (good behaviour shortens the sentence, offences lengthen it). Escape is in: the player can try to
   break out (e.g. through the sneaking minigame); its consequences are still to be designed.
+  Prison place actions agreed for the first version: yard training (strength up), workshop work (a little money and
+  good behaviour, which shortens the sentence), library (smarts up), smuggling (selling cigarettes and small items:
+  money and respect up; if caught, the sentence gets longer); plus escape.
   School (first version): a place with actions that can change stats, and a group of living people (the pupils)
   whose relations with the player can come to mean something during the game.
   The character has no place of its own in the city at first (the whole city is equally near). When buying a home is
