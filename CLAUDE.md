@@ -158,8 +158,10 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   set stays open for more places and concepts.
   Two kinds of actions, decided separately: place actions belong to the place itself (school: study, PE, skip class,
   cheat), person actions belong to one living person (befriend, take a lunch, challenge to a fight).
-  Person actions: one shared base set that works on every living person, plus additions per role (pupil: take a
-  lunch; business owner: racket; inmate: still open). Which actions form the base set is still to be decided.
+  Person actions: one shared base set that works on every living person, plus additions per role. The base holds
+  only actions whose meaning is the same with everyone; anything whose meaning depends on the concept (violence:
+  bullying at school, taking someone out in a family) is a role addition. Base for now: befriend (proposed, not
+  confirmed). Additions: pupil: take a lunch, challenge to a fight; business owner: racket; inmate: still open.
   School place actions agreed for the first version: study (smarts up), PE (strength up), skip class (respect up,
   smarts down, the teacher may catch you), theft from the locker room (money up, soul down, respect down if caught).
   Cheating: not for now.
