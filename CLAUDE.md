@@ -153,8 +153,8 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   (whom it pays, or nobody: the slot can be empty; a family's territory is simply the places paying it) and a value (how much a robbery, a racket or
   ownership brings). A changing state (new owner, ruin, fire, closing) comes later with the living world.
   First set of places, only those the owner is sure about: school, doctor's office, basic businesses, bank (the place
-  exists first; stealing, buying and owning are developed later), prison. Gym: maybe not in the first version. Family
-  seats: not listed until the families concept is worked out in detail. Police station: proposed, not confirmed. The
+  exists first; stealing, buying and owning are developed later), prison, gym, police station. Family
+  seats: not listed until the families concept is worked out in detail. The
   set stays open for more places and concepts.
   Two kinds of actions, decided separately: place actions belong to the place itself (school: study, PE, skip class,
   cheat), person actions belong to one living person (befriend, take a lunch, challenge to a fight).
@@ -202,6 +202,10 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   Prison place actions agreed for the first version: yard training (strength up), workshop work (a little money and
   good behaviour, which shortens the sentence), library (smarts up), smuggling (selling cigarettes and small items:
   money and respect up; if caught, the sentence gets longer); plus escape.
+  Gym (first version, the owner's idea): a business like the others, but without robbery; its own action is
+  training (costs money, strength up, the less the higher strength already is).
+  Police station (first version): no player actions for now; it holds the inspector (the law's living person) and
+  the criminal record, and arrests come from it.
   School (first version): a place with actions that can change stats, and a group of living people (the pupils)
   whose relations with the player can come to mean something during the game.
   The character has no place of its own in the city at first (the whole city is equally near). When buying a home is
