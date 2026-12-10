@@ -906,14 +906,17 @@ let slTest = { scene: Object.keys(SLING_SCENES)[0], str: 50, smarts: 50, open: f
 // Strength on the slingshot's 0-100 scale, measured against the age: a child's strength runs 5-20 (older ages: not decided yet).
 const slStr = p => (p.age <= 12 ? clamp((p.str - 5) / 15 * 100) : p.str);
 const SL_W = 300, SL_H = 400, SL_O = { x: 150, y: 334 }; // canvas units; where the pouch rests
-const SL_KINDS = { can: { w: 22, h: 30 } };
+const SL_KINDS = { can: { w: 22, h: 30, hit: 'Clang!' }, window: { hit: 'Crash!' } }; // windows give their own w/h
+const slHorizon = sc => (sc.wall ? sc.wall.top : sc.horizon);
+const slBox = t => ({ w: t.w ?? SL.kind.w * t.s, h: t.h ?? SL.kind.h * t.s }); // a target's size on the canvas
 
 function startSling(job, title) {
   const sc = SLING_SCENES[job.scene];
   const str = job.str ?? slStr(P), smarts = job.smarts ?? P.smarts;
   SL = { job, title, sc, kind: SL_KINDS[sc.kind], phase: 'aim', spread: slStat(SLING.spread, smarts),
     shake: slStat(SLING.shake, str), calm: slStat(SLING.calm, str), left: SLING.stones, hits: 0, run: 0, fx: [], stone: null,
-    targets: sc.targets.map(t => ({ ...t, x: t.x + rnd(-8, 8) * t.s, down: null })), city: skyline(sc.wall.top) };
+    targets: sc.targets.map(t => ({ ...t, x: t.x + (t.s ? rnd(-8, 8) * t.s : 0), lit: sc.kind === 'window' && chance(0.4), down: null })),
+    city: skyline(slHorizon(sc)) };
   renderSling();
 }
 
@@ -934,7 +937,7 @@ function skyline(top) {
 function renderSling() {
   const j = SL.job, over = SL.phase === 'over', n = SL.hits;
   const grade = { great: 'Great', ok: 'Ok', bad: 'Bad' }[SL.result];
-  const title = over ? { great: 'Dead Eye', ok: 'Not Bad', bad: 'Way Off' }[SL.result] : 'Knock Them Down';
+  const title = over ? { great: 'Dead Eye', ok: 'Not Bad', bad: 'Way Off' }[SL.result] : SL.sc.kind === 'window' ? 'Break the Glass' : 'Knock Them Down';
   const tell = over ? `${n} of ${SLING.stones} down. Grade: ${grade}.`
     : 'Drag down anywhere and let go. The circle shows where the stone can land. Hold it too long and your hand starts to shake.';
   const row = (label, key, opts) => `<div class="chips"><span class="chip-l">${label}</span>${opts.map(([v, name]) =>
@@ -1023,10 +1026,11 @@ function slLand(now) {
   SL.stone = null;
   const hit = slTargetAt(to);
   if (hit) {
-    hit.down = { t0: now, dir: to.x < hit.x ? 1 : -1 };
+    hit.down = { t0: now, dir: to.x < hit.x ? 1 : -1, at: { x: to.x - hit.x, y: to.y }, // where it broke
+      edge: Array.from({ length: 9 }, () => 0.5 + Math.random() * 0.5), shards: Array.from({ length: 5 }, () => Math.random() - 0.5) };
     SL.hits++;
   }
-  SL.fx.push({ x: to.x, y: to.y, t0: now, text: hit ? 'Clang!' : 'Miss', hit: !!hit });
+  SL.fx.push({ x: to.x, y: to.y, t0: now, text: hit ? SL.kind.hit : 'Miss', hit: !!hit });
   $('#sl-hud').innerHTML = slHud();
   if (SL.left) { SL.phase = 'aim'; return; }
   SL.phase = 'wait';
@@ -1040,9 +1044,8 @@ function slLand(now) {
 
 // The standing target a stone landing here knocks down (the closest one first).
 function slTargetAt(to) {
-  const kd = SL.kind;
   return SL.targets.filter(t => !t.down).sort((a, b) => b.y - a.y)
-    .find(t => Math.abs(to.x - t.x) <= kd.w * t.s / 2 + 3 && to.y <= t.y + 3 && to.y >= t.y - kd.h * t.s - 3);
+    .find(t => { const { w, h } = slBox(t); return Math.abs(to.x - t.x) <= w / 2 + 3 && to.y <= t.y + 3 && to.y >= t.y - h - 3; });
 }
 
 function slCmd(cmd) {
@@ -1065,7 +1068,7 @@ function slCmd(cmd) {
 }
 
 function slDraw(now) {
-  const c = SL.ctx, sc = SL.sc, { top, bottom } = sc.wall;
+  const c = SL.ctx, sc = SL.sc, top = slHorizon(sc), bottom = sc.wall ? sc.wall.bottom : top;
   c.setTransform(SL.k, 0, 0, SL.k, 0, 0);
   let g = c.createLinearGradient(0, 0, 0, top);
   g.addColorStop(0, sc.sky[0]);
@@ -1081,13 +1084,17 @@ function slDraw(now) {
   g.addColorStop(1, sc.ground[1]);
   c.fillStyle = g;
   c.fillRect(0, bottom, SL_W, SL_H - bottom);
-  c.fillStyle = sc.wall.color; // the back fence, plank by plank
-  c.fillRect(0, top, SL_W, bottom - top);
-  c.fillStyle = 'rgba(0, 0, 0, .3)';
-  for (let x = 6; x < SL_W; x += 14) c.fillRect(x, top, 1, bottom - top);
-  c.fillStyle = 'rgba(255, 255, 255, .1)';
-  c.fillRect(0, top, SL_W, 2);
-  for (const t of [...SL.targets].sort((a, b) => a.y - b.y)) { slStand(c, t); slCan(c, t, now); } // far to near
+  if (sc.wall) { // the back fence, plank by plank
+    c.fillStyle = sc.wall.color;
+    c.fillRect(0, top, SL_W, bottom - top);
+    c.fillStyle = 'rgba(0, 0, 0, .3)';
+    for (let x = 6; x < SL_W; x += 14) c.fillRect(x, top, 1, bottom - top);
+    c.fillStyle = 'rgba(255, 255, 255, .1)';
+    c.fillRect(0, top, SL_W, 2);
+  }
+  if (sc.house) slHouse(c, sc.house, top);
+  const draw = sc.kind === 'window' ? slWindow : slCan;
+  for (const t of [...SL.targets].sort((a, b) => a.y - b.y)) { slStand(c, t); draw(c, t, now); } // far to near
 
   SL.fx = SL.fx.filter(f => now - f.t0 < 800);
   c.textAlign = 'center';
@@ -1162,6 +1169,75 @@ function slStone(c, x, y, r) {
   c.arc(x, y, r, 0, Math.PI * 2);
   c.fill();
   c.stroke();
+}
+
+// The front of a house standing on the ground line: walls with siding, a gable roof and a door.
+function slHouse(c, hs, ground) {
+  const { x0, x1, eave, peak } = hs, mid = (x0 + x1) / 2;
+  c.fillStyle = hs.wall;
+  c.fillRect(x0, eave, x1 - x0, ground - eave);
+  c.fillStyle = 'rgba(0, 0, 0, .16)';
+  for (let y = eave + 7; y < ground; y += 7) c.fillRect(x0, y, x1 - x0, 1);
+  c.fillStyle = hs.roof;
+  c.beginPath();
+  c.moveTo(x0 - 12, eave + 2);
+  c.lineTo(mid, peak);
+  c.lineTo(x1 + 12, eave + 2);
+  c.closePath();
+  c.fill();
+  c.fillStyle = hs.trim;
+  c.fillRect(x0 - 12, eave, x1 - x0 + 24, 3);
+  c.fillRect(mid - 15, ground - 47, 30, 47); // the door frame
+  c.fillStyle = hs.door;
+  c.fillRect(mid - 12, ground - 44, 24, 44);
+  c.fillStyle = hs.trim;
+  c.fillRect(mid + 6, ground - 23, 3, 3); // the knob
+  c.fillRect(mid - 24, ground, 48, 4); // the step
+}
+
+// A window: frame, glass (dark or lit) and a cross. Once hit, a jagged hole with cracks, and shards falling out.
+function slWindow(c, t, now) {
+  const x = t.x - t.w / 2, y = t.y - t.h;
+  c.fillStyle = '#cfc6ae';
+  c.fillRect(x - 2, y - 2, t.w + 4, t.h + 4);
+  c.fillStyle = t.lit ? '#d9a94f' : '#24333b';
+  c.fillRect(x, y, t.w, t.h);
+  if (t.down) {
+    const d = t.down, cx = t.x + d.at.x, cy = d.at.y, r = Math.max(t.w, t.h) * 0.45;
+    c.save();
+    c.beginPath();
+    c.rect(x, y, t.w, t.h);
+    c.clip();
+    c.fillStyle = '#0b0f10';
+    c.beginPath();
+    d.edge.forEach((e, i) => { const a = i / d.edge.length * Math.PI * 2; c[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * r * e, cy + Math.sin(a) * r * e); });
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(235, 235, 230, .7)';
+    c.lineWidth = 0.8;
+    d.edge.forEach((e, i) => { const a = (i + 0.5) / d.edge.length * Math.PI * 2; slLine(c, { x: cx, y: cy }, { x: cx + Math.cos(a) * r * 2.2, y: cy + Math.sin(a) * r * 2.2 }); });
+    c.restore();
+    const k = (now - d.t0) / 1000;
+    if (k < 0.9) { // shards dropping to the ground
+      c.globalAlpha = 1 - k / 0.9;
+      c.fillStyle = '#c9d6dc';
+      d.shards.forEach((s, i) => {
+        const sx = cx + s * t.w + d.dir * 10 * k, sy = cy + 220 * k * k + i * 2;
+        c.beginPath();
+        c.moveTo(sx, sy);
+        c.lineTo(sx + 3, sy + 1);
+        c.lineTo(sx + 1, sy + 4);
+        c.fill();
+      });
+      c.globalAlpha = 1;
+    }
+  } else {
+    c.fillStyle = 'rgba(255, 255, 255, .18)'; // a glint
+    c.fillRect(x + t.w * 0.15, y + 2, t.w * 0.12, t.h * 0.4);
+  }
+  c.fillStyle = '#cfc6ae';
+  c.fillRect(t.x - 1, y, 2, t.h);
+  c.fillRect(x, y + t.h / 2 - 1, t.w, 2);
 }
 
 // What a target stands on, with a shadow on the ground under it.
@@ -1240,7 +1316,7 @@ const SHEETS = {
     ];
     return ['Profile', facts(rows) +
       `<div class="list"><button class="item seek" data-do="slingTest"><span class="nm">Slingshot Test Room</span><span class="ds">Try the new slingshot minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="fightTest"><span class="nm">Fight Test Room</span><span class="ds">Try the new fight rules. Nothing here affects your life.</span></button><button class="item seek" data-do="memoryTest"><span class="nm">Memory Test Room</span><span class="ds">Try the new collecting minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="safeTest"><span class="nm">Safe Test Room</span><span class="ds">Try the new safe-cracking minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="sneakTest"><span class="nm">Sneak Test Room</span><span class="ds">Try the new sneaking minigame. Nothing here affects your life.</span></button></div><div class="list" id="restart"><button class="item danger" data-do="askRestart"><span class="nm">Start a New Life</span><span class="ds">This life and its save end for good.</span></button></div>` +
-      `<p class="ver">Mafiozo 0.33</p>`];
+      `<p class="ver">Mafiozo 0.34</p>`];
   },
 };
 
