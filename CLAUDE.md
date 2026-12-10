@@ -227,3 +227,10 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
    they affect and how they change is NOT decided yet and will be defined together; the current code stays until then.
 3. Phase 3: businesses, property, money laundering, courts and lawyers.
 4. Phase 4: art, sound, balance, store release (Capacitor).
+
+Look: the "Noir Dossier" redesign is in the game (0.34), ported from the artifact https://claude.ai/artifact/UbaNMiJxAhJLJSv6YU5dDM
+(brief and the owner's feedback: chat "Igra dizajn pristup"). The design is NOT final: the owner may still change it, and the
+safe, memory and profile screens were not reviewed by the owner yet. Only the look was ported; rules and numbers are the code's.
+Gold only for family membership and rank; manila paper only for rare moments (a note, the death certificate).
+Minigames fill the screen (showModal(html, 'mgo'), mgHead, a status strip); an outcome lands on the same event sheet (EV).
+Open question for the owner: the death certificate has no "Remarks"/verdict line (no verdict texts exist yet).
