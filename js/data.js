@@ -92,11 +92,11 @@ const SLING_SCENES = {
     sky: ['#141b22', '#4a3a3a'], city: '#0f1514', ground: ['#26291f', '#15170f'],
     house: { x0: 40, x1: 260, eave: 90, peak: 32, wall: '#57483b', roof: '#241d1b', trim: '#8a7a62', door: '#33251c' },
     targets: [
-      { x: 86, y: 234, w: 22, h: 30 },
-      { x: 214, y: 232, w: 18, h: 25 },
-      { x: 96, y: 152, w: 15, h: 20 },
-      { x: 204, y: 150, w: 11, h: 15 },
-      { x: 150, y: 80, w: 10, h: 14 },
+      { x: 86, y: 234, w: 26, h: 36 },
+      { x: 214, y: 232, w: 22, h: 30 },
+      { x: 96, y: 152, w: 18, h: 24 },
+      { x: 204, y: 150, w: 14, h: 18 },
+      { x: 150, y: 80, w: 12, h: 17 },
     ],
   },
 };
@@ -168,18 +168,18 @@ function betEnd(c, grade, hits) {
 
 // Why the older crew wants the corner house's windows broken ({n} leads the crew, {o} owns the house).
 const WINDOW_WHYS = [
-  'Mr. {o} in the corner house called the cops on {n}\'s crew last week. Now {n} presses a slingshot into your hand. "Five windows, five stones. Nobody suspects a little kid."',
-  'Mr. {o} chased {n}\'s crew off the stoop with a garden hose. {n} points at the corner house and hands you a slingshot. "Teach Mr. {o} some manners."',
-  '{n} has a grudge against Mr. {o}, a slingshot, and no plan to do the job in person. "You\'re small. Nobody looks at small."',
+  'Mr. {o} kept the ball that flew over his fence. {n} hands you a slingshot. "Wants to keep things? Let the man keep the glass."',
+  'Mr. {o} told {n}\'s mother about the cigarettes behind the garages. {n} wants payback, just not personally.',
+  'Mr. {o} yells at anyone who plays in front of the house. {n} has had enough, and you\'re the new kid who wants in.',
 ];
 
 // How the night at the corner house ends (taking the job already cost the soul -5 in every outcome).
 function windowsEnd(c, grade, hits) {
   const down = hits ? `${hits} of 5 windows broken.` : 'Not a single window broken.';
   return {
-    great: ok(`${down} Glass rains down on Mr. ${c.o}'s porch, and ${c.first}'s crew slaps you on the back all the way down the block.`, { soul: -5, respect: 6 }),
-    ok: meh(`${down} A light comes on inside and you run for it. ${c.first} calls it a start.`, { soul: -5, respect: 3 }),
-    bad: bad(`${down} Mr. ${c.o} is out the door before you can turn, grabs you by the collar and drags you home to your parents. ${c.first}'s crew is long gone.`, { soul: -5, respect: -4 }),
+    great: ok(`${down} You run behind the garages with the crew laughing all the way. From now on, ${c.first} lets you hang around.`, { soul: -5, respect: 6 }),
+    ok: meh(`${down} A light comes on, and everyone scatters. Next day ${c.first} gives you a nod.`, { soul: -5, respect: 3 }),
+    bad: bad(`${down} You keep missing. Mr. ${c.o} catches you in the yard and walks you home to your parents. The crew is long gone.`, { soul: -5, respect: -4 }),
   }[grade];
 }
 
@@ -444,7 +444,7 @@ const EVENTS = [
     text: (p, c) => c.why.replaceAll('{n}', c.first).replaceAll('{o}', c.o), hint: SLING_HINT,
     choices: [
       { label: 'Do it', run: (p, c) => ({ sling: { scene: 'house', end: (grade, hits) => windowsEnd(c, grade, hits) } }) },
-      { label: 'Refuse', run: (p, c) => meh(`You hand the slingshot back. "Baby," says ${c.first}, and the crew walks off laughing.`, { soul: 3, respect: -3 }) },
+      { label: 'Refuse', run: (p, c) => meh(`"Forget it," says ${c.first}, taking the slingshot back. The crew leaves without you.`, { soul: 3, respect: -3 }) },
     ] },
   { id: 'ring', title: (p, c) => `The ${c.fam} Test`, scene: true, when: p => !p.fam,
     ctx: () => ({ venue: pick(VOLKOV_VENUES), foe: pick(VOLKOV_FIGHTERS) }),
