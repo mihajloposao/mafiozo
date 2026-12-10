@@ -1027,8 +1027,7 @@ function slLand(now) {
   const hit = slTargetAt(to);
   if (hit) {
     hit.down = { t0: now, dir: to.x < hit.x ? 1 : -1, at: { x: to.x - hit.x, y: to.y }, // where it broke
-      spikes: Array.from({ length: 8 }, () => 0.2 + Math.random() * 0.3),
-      shards: Array.from({ length: 10 }, () => ({ x: Math.random() - 0.5, y: Math.random(), r: 2 + Math.random() * 2.5, spin: Math.random() - 0.5 })) };
+      ...(SL.sc.kind === 'window' ? slBreak(hit, to.x < hit.x ? 1 : -1) : {}) };
     SL.hits++;
   }
   SL.fx.push({ x: to.x, y: to.y, t0: now, text: hit ? SL.kind.hit : 'Miss', hit: !!hit });
@@ -1196,28 +1195,57 @@ function slHouse(c, hs, ground) {
   c.fillRect(mid - 24, ground, 48, 4); // the step
 }
 
-// A window: a thick light frame, glass (dark or lit) and a cross. Once hit: a flash, the glass goes black with
-// jagged pieces left in the corners, and shards tumble down to the ground.
+// How a window breaks, rolled once on the hit: the hole's ragged edge, the cracks running out of it in a web, and
+// the shards that fly out, fall and stay glittering on the ground.
+function slBreak(t, dir) {
+  const ground = SL.sc.horizon ?? t.y;
+  return {
+    hole: Array.from({ length: 11 }, () => 0.55 + Math.random() * 0.45),
+    cracks: Array.from({ length: 8 }, (_, i) => ({ a: (i + Math.random() * 0.6) / 8 * Math.PI * 2, j: [0.8 + Math.random() * 0.4, 0.8 + Math.random() * 0.4] })),
+    shards: Array.from({ length: 14 }, () => ({ ox: (Math.random() - 0.5) * 0.6, oy: (Math.random() - 0.5) * 0.6,
+      vx: (Math.random() - 0.5) * 50 + dir * 12, vy: -8 - Math.random() * 30, r: 1.5 + Math.random() * 2.5,
+      spin: (Math.random() - 0.5) * 16, land: ground + 2 + Math.random() * 16, tone: Math.random() < 0.5 })),
+  };
+}
+
+// A window: a thick light frame, glass (dark or lit) and a cross. Once hit: the frame jolts, a flash, a black hole
+// where the stone went through with a web of cracks around it, and shards that fly out and fall to the ground.
+const SL_FALL = 260; // how fast shards fall (units/s²)
 function slWindow(c, t, now) {
-  const x = t.x - t.w / 2, y = t.y - t.h, d = t.down;
+  const x = t.x - t.w / 2, y = t.y - t.h, d = t.down, k = d ? (now - d.t0) / 1000 : 0;
+  c.save();
+  if (d && k < 0.18) c.translate((Math.random() - 0.5) * 2.4, (Math.random() - 0.5) * 1.2); // the jolt
   c.fillStyle = '#e6dcc2';
   c.fillRect(x - 3, y - 3, t.w + 6, t.h + 6);
-  c.fillStyle = d ? '#050707' : t.lit ? '#d9a94f' : '#2c3f49';
+  c.fillStyle = t.lit ? '#d9a94f' : '#2c3f49';
   c.fillRect(x, y, t.w, t.h);
   if (d) {
-    c.fillStyle = t.lit ? '#8a6a32' : '#3d5560'; // what is left of the glass, stuck in the corners
-    c.strokeStyle = 'rgba(240, 240, 235, .85)';
+    const cx = t.x + d.at.x, cy = Math.min(t.y - 2, Math.max(y + 2, d.at.y)), R = Math.min(t.w, t.h) * 0.4;
+    c.save();
+    c.beginPath();
+    c.rect(x, y, t.w, t.h);
+    c.clip();
+    c.fillStyle = t.lit ? '#2a1d0c' : '#040606'; // the hole (a dim room behind a lit one)
+    c.beginPath();
+    d.hole.forEach((e, i) => { const a = i / d.hole.length * Math.PI * 2; c[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * R * e, cy + Math.sin(a) * R * e); });
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(245, 245, 240, .9)';
     c.lineWidth = 1;
-    [[x, y, 1, 1], [x + t.w, y, -1, 1], [x, y + t.h, 1, -1], [x + t.w, y + t.h, -1, -1]].forEach(([px, py, sx, sy], i) => {
+    c.beginPath();
+    for (const cr of d.cracks) { // straight cracks out to the frame
+      c.moveTo(cx + Math.cos(cr.a) * R * 0.7, cy + Math.sin(cr.a) * R * 0.7);
+      c.lineTo(cx + Math.cos(cr.a) * R * 5, cy + Math.sin(cr.a) * R * 5);
+    }
+    c.stroke();
+    c.lineWidth = 0.7;
+    [1.55, 2.5].forEach((ring, ri) => { // the web's rings
       c.beginPath();
-      c.moveTo(px + sx * t.w * d.spikes[i * 2], py);
-      c.lineTo(px, py);
-      c.lineTo(px, py + sy * t.h * d.spikes[i * 2 + 1]);
-      c.lineTo(px + sx * t.w * d.spikes[i * 2] * 0.35, py + sy * t.h * d.spikes[i * 2 + 1] * 0.45);
+      d.cracks.forEach((cr, i) => { const r = R * ring * cr.j[ri]; c[i ? 'lineTo' : 'moveTo'](cx + Math.cos(cr.a) * r, cy + Math.sin(cr.a) * r); });
       c.closePath();
-      c.fill();
       c.stroke();
     });
+    c.restore();
   } else {
     c.fillStyle = 'rgba(255, 255, 255, .22)'; // a glint
     c.fillRect(x + t.w * 0.15, y + 2, t.w * 0.12, t.h * 0.4);
@@ -1225,26 +1253,30 @@ function slWindow(c, t, now) {
   c.fillStyle = '#e6dcc2';
   c.fillRect(t.x - 1, y, 2, t.h);
   c.fillRect(x, y + t.h / 2 - 1, t.w, 2);
+  c.restore();
   if (!d) return;
-  const k = (now - d.t0) / 1000, cx = t.x + d.at.x, cy = d.at.y;
+  const cx = t.x + d.at.x, cy = d.at.y;
   if (k < 0.2) { // the flash of the hit
-    c.fillStyle = `rgba(255, 255, 240, ${0.8 * (1 - k / 0.2)})`;
+    c.fillStyle = `rgba(255, 255, 240, ${0.85 * (1 - k / 0.2)})`;
     c.beginPath();
-    c.arc(cx, cy, 6 + 60 * k, 0, Math.PI * 2);
+    c.arc(cx, cy, 5 + 70 * k, 0, Math.PI * 2);
     c.fill();
   }
-  if (k < 1.4) { // shards tumbling down to the ground
-    c.globalAlpha = Math.min(1, 2.5 * (1 - k / 1.4));
-    c.fillStyle = '#dbe6ea';
-    d.shards.forEach(s => {
-      const sx = t.x + s.x * t.w + (d.dir * 8 + s.x * 20) * k, sy = y + s.y * t.h + 130 * k * k, a = s.spin * k * 8;
+  for (const s of d.shards) { // flying, then lying on the ground
+    const sx0 = cx + s.ox * t.w, sy0 = cy + s.oy * t.h;
+    const tl = (-s.vy + Math.sqrt(s.vy * s.vy + 2 * SL_FALL * Math.max(0, s.land - sy0))) / SL_FALL, tt = Math.min(k, tl);
+    const px = sx0 + s.vx * tt, py = sy0 + s.vy * tt + SL_FALL / 2 * tt * tt, a = s.spin * tt;
+    if (k < tl) {
+      c.fillStyle = s.tone ? '#eef4f6' : '#9fb6c0';
       c.beginPath();
-      c.moveTo(sx + Math.cos(a) * s.r, sy + Math.sin(a) * s.r);
-      c.lineTo(sx + Math.cos(a + 2.3) * s.r, sy + Math.sin(a + 2.3) * s.r);
-      c.lineTo(sx + Math.cos(a + 4) * s.r * 0.6, sy + Math.sin(a + 4) * s.r * 0.6);
+      c.moveTo(px + Math.cos(a) * s.r, py + Math.sin(a) * s.r);
+      c.lineTo(px + Math.cos(a + 2.3) * s.r, py + Math.sin(a + 2.3) * s.r);
+      c.lineTo(px + Math.cos(a + 4) * s.r * 0.6, py + Math.sin(a + 4) * s.r * 0.6);
       c.fill();
-    });
-    c.globalAlpha = 1;
+    } else { // a glint in the grass that catches the light now and then
+      c.fillStyle = `rgba(225, 235, 240, ${0.45 + 0.35 * Math.sin(now / 300 + s.spin * 5)})`;
+      c.fillRect(px - s.r * 0.5, py, s.r, 1.2);
+    }
   }
 }
 
@@ -1324,7 +1356,7 @@ const SHEETS = {
     ];
     return ['Profile', facts(rows) +
       `<div class="list"><button class="item seek" data-do="slingTest"><span class="nm">Slingshot Test Room</span><span class="ds">Try the new slingshot minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="fightTest"><span class="nm">Fight Test Room</span><span class="ds">Try the new fight rules. Nothing here affects your life.</span></button><button class="item seek" data-do="memoryTest"><span class="nm">Memory Test Room</span><span class="ds">Try the new collecting minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="safeTest"><span class="nm">Safe Test Room</span><span class="ds">Try the new safe-cracking minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="sneakTest"><span class="nm">Sneak Test Room</span><span class="ds">Try the new sneaking minigame. Nothing here affects your life.</span></button></div><div class="list" id="restart"><button class="item danger" data-do="askRestart"><span class="nm">Start a New Life</span><span class="ds">This life and its save end for good.</span></button></div>` +
-      `<p class="ver">Mafiozo 0.35</p>`];
+      `<p class="ver">Mafiozo 0.36</p>`];
   },
 };
 
