@@ -86,6 +86,19 @@ const SLING_SCENES = {
       { x: 236, y: 150, s: 0.46, on: 'wall' },
     ],
   },
+  // The corner house: one front wall, five windows of different sizes (x, y = the bottom of the glass, w, h).
+  house: {
+    name: 'The corner house', kind: 'window', horizon: 245,
+    sky: ['#141b22', '#4a3a3a'], city: '#0f1514', ground: ['#26291f', '#15170f'],
+    house: { x0: 40, x1: 260, eave: 90, peak: 32, wall: '#57483b', roof: '#241d1b', trim: '#8a7a62', door: '#33251c' },
+    targets: [
+      { x: 86, y: 234, w: 22, h: 30 },
+      { x: 214, y: 232, w: 18, h: 25 },
+      { x: 96, y: 152, w: 15, h: 20 },
+      { x: 204, y: 150, w: 11, h: 15 },
+      { x: 150, y: 80, w: 10, h: 14 },
+    ],
+  },
 };
 
 // The yearly challenge: each year a minigame (game) that fits the age is picked first, then one of its stories
@@ -94,6 +107,7 @@ const CHALLENGES = [
   { id: 'yard', game: 'fight', min: 5, max: 12 },
   { id: 'uncle', game: 'sling', min: 5, max: 12 },
   { id: 'bet', game: 'sling', min: 5, max: 12 },
+  { id: 'windows', game: 'sling', min: 5, max: 12 },
 ];
 
 // Why the schoolyard fight starts ({n} is the other kid).
@@ -149,6 +163,23 @@ function betEnd(c, grade, hits) {
     great: ok(`${down} The older kids go quiet. ${c.first} lost the bet in front of the whole block.`, { respect: 4, smarts: 2 }),
     ok: meh(`${down} Bet won, barely. Nobody cheers, but nobody laughs either.`, { respect: 2, smarts: 1 }),
     bad: bad(`${down} ${c.first} laughs first, then the whole block joins in.`, { respect: -3, smarts: -2 }),
+  }[grade];
+}
+
+// Why the older crew wants the corner house's windows broken ({n} leads the crew, {o} owns the house).
+const WINDOW_WHYS = [
+  'Mr. {o} in the corner house called the cops on {n}\'s crew last week. Now {n} presses a slingshot into your hand. "Five windows, five stones. Nobody suspects a little kid."',
+  'Mr. {o} chased {n}\'s crew off the stoop with a garden hose. {n} points at the corner house and hands you a slingshot. "Teach Mr. {o} some manners."',
+  '{n} has a grudge against Mr. {o}, a slingshot, and no plan to do the job in person. "You\'re small. Nobody looks at small."',
+];
+
+// How the night at the corner house ends (taking the job already cost the soul -5 in every outcome).
+function windowsEnd(c, grade, hits) {
+  const down = hits ? `${hits} of 5 windows broken.` : 'Not a single window broken.';
+  return {
+    great: ok(`${down} Glass rains down on Mr. ${c.o}'s porch, and ${c.first}'s crew slaps you on the back all the way down the block.`, { soul: -5, respect: 6 }),
+    ok: meh(`${down} A light comes on inside and you run for it. ${c.first} calls it a start.`, { soul: -5, respect: 3 }),
+    bad: bad(`${down} Mr. ${c.o} is out the door before you can turn, grabs you by the collar and drags you home to your parents. ${c.first}'s crew is long gone.`, { soul: -5, respect: -4 }),
   }[grade];
 }
 
@@ -408,6 +439,12 @@ const EVENTS = [
       { label: 'Walk away', run: (p, c) => (chance(Math.min(0.95, Math.max(0.05, (p.smarts - 20) / 60))) // a good excuse takes smarts
         ? meh(`"Some of us have better things to do than shoot garbage." Even ${c.first} grins.`, { respect: -1 })
         : bad(`"Chicken," says ${c.first}, and by Monday the whole block is clucking.`, { respect: -5 })) },
+    ] },
+  { id: 'windows', title: 'The Corner House', scene: true, when: () => true, ctx: () => ({ o: pick(LAST), why: pick(WINDOW_WHYS) }),
+    text: (p, c) => c.why.replaceAll('{n}', c.first).replaceAll('{o}', c.o), hint: SLING_HINT,
+    choices: [
+      { label: 'Do it', run: (p, c) => ({ sling: { scene: 'house', end: (grade, hits) => windowsEnd(c, grade, hits) } }) },
+      { label: 'Refuse', run: (p, c) => meh(`You hand the slingshot back. "Baby," says ${c.first}, and the crew walks off laughing.`, { soul: 3, respect: -3 }) },
     ] },
   { id: 'ring', title: (p, c) => `The ${c.fam} Test`, scene: true, when: p => !p.fam,
     ctx: () => ({ venue: pick(VOLKOV_VENUES), foe: pick(VOLKOV_FIGHTERS) }),
