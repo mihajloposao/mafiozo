@@ -164,7 +164,10 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   befriend (opinion slowly up), give a gift (costs money, opinion up faster), insult (opinion down; respect up or
   down depending on whom), pickpocket (secretly take money; if caught, opinion down and a dossier entry). For later
   iterations: flatter, apologize, gossip, ask around, lend money, ask for a loan. Additions: pupil: take a lunch,
-  challenge to a fight; business owner: racket; inmate: still open.
+  challenge to a fight; business owner: racket; inmate: attack (a fight in the yard or a cell; a win raises respect
+  inside, guards catching you lengthen the sentence), extort (cigarettes or money from a weaker inmate by threat:
+  money and respect up, soul and that inmate's opinion down, may end in a fight). Later for inmates: ask for
+  protection (once inmates attack on their own, with the living world), snitch to the guards (with the double game).
   School place actions agreed for the first version: study (smarts up), PE (strength up), skip class (respect up,
   smarts down, the teacher may catch you), theft from the locker room (money up, soul down, respect down if caught).
   Cheating: not for now.
