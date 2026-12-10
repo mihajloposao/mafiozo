@@ -63,7 +63,8 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
 
 ## Vision (owner's decisions, planned top-down; details of each concept are still to be designed together)
 - Scope: everything defined here is defined for the FIRST version of the game. Any concept can be worked out in more
-  detail in later versions, so keep each first version simple and extensible.
+  detail in later versions, so keep each first version simple and extensible. Anything marked "not confirmed" is not
+  a decision: do not build it until the owner confirms it.
 - Feeling: power first (rise and dominance), story second (every life a different anecdote). A crime-world simulation with many directions.
 - No winning. Every direction has a top position, but reaching it is not victory and it can be lost (betrayal, coup, con).
   A life is scored at its end: separate records plus a final title. Measured for sure: money, reputation/fear, highest
@@ -71,7 +72,7 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
 - Directions: inside someone else's organization, solo, own organization (all three certain). Running through all three,
   as real concepts to design later (not "just pay"): from the shadows (bought officials) and the double game (secret loyalty, rats).
   Specialist (a name in one craft that unlocks or eases things): later. The law is a constant force, not a direction.
-  No "retire/exit" storyline. Legacy (a child inherits, universal across directions): undecided.
+  A "retire/exit" storyline: not confirmed (read as a no from the owner's answer, never confirmed). Legacy (a child inherits, universal across directions): undecided.
 - Driver: the player's own ambition plus opportunities the world keeps offering. No imposed personal motive. What you
   build is never safe and does not grow linearly: the player must react and adapt (no generic decay for standing still).
 - Stages: status opens new things and has priority, but age also counts in the math and in what happens.
@@ -148,21 +149,35 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   the game is still played through the menus (tapping a place to get its moves is not agreed).
   Same layout in every life (the places are always there), but a different state each life: who holds what, who the
   boss is, how strong everyone is.
-  Every place carries: its type and moves, an owner (a living person who remembers what the player did), a protector
-  (whom it pays; a family's territory is simply the places paying it) and a value (how much a robbery, a racket or
-  ownership brings). A changing state (new owner, ruin, fire, closing) comes later with the living world.
+  Two kinds of places. Businesses (shops, gym, bank) carry their type and moves, an owner (a living person who
+  remembers what the player did), a protector (whom it pays, or nobody: the slot can be empty; a family's territory
+  is simply the places paying it) and a value (how much a robbery, a racket or ownership brings); they share one base
+  of actions (racket, buying, robbery), and each business type drops what does not fit and adds its own (the gym has
+  no robbery but has training; the bank has laundering). Institutions (school, prison, police station) have a head
+  as a living person (principal, warden, police chief) and their own dossier with punishments, and no protector or
+  value. A changing state (new owner, ruin, fire, closing) comes later with the living world.
   First set of places, only those the owner is sure about: school, doctor's office, basic businesses, bank (the place
-  exists first; stealing, buying and owning are developed later), prison. Gym: maybe not in the first version. Family
-  seats: not listed until the families concept is worked out in detail. Police station: proposed, not confirmed. The
+  exists first; stealing, buying and owning are developed later), prison, gym, police station. Family
+  seats: not listed until the families concept is worked out in detail. The
   set stays open for more places and concepts.
   Two kinds of actions, decided separately: place actions belong to the place itself (school: study, PE, skip class,
   cheat), person actions belong to one living person (befriend, take a lunch, challenge to a fight).
+  Person actions: one shared base set that works on every living person, plus additions per role. The base holds
+  only actions whose meaning is the same with everyone; anything whose meaning depends on the concept (violence:
+  bullying at school, taking someone out in a family) is a role addition. Base agreed for the first version:
+  befriend (opinion slowly up), give a gift (costs money, opinion up faster), insult (opinion down; respect up or
+  down depending on whom), pickpocket (secretly take money; if caught, opinion down and a dossier entry). For later
+  iterations: flatter, apologize, gossip, ask around, lend money, ask for a loan. Additions: pupil: take a lunch,
+  challenge to a fight; business owner: racket; inmate: attack (a fight in the yard or a cell; a win raises respect
+  inside, guards catching you lengthen the sentence), extort (cigarettes or money from a weaker inmate by threat:
+  money and respect up, soul and that inmate's opinion down, may end in a fight). Later for inmates: ask for
+  protection (once inmates attack on their own, with the living world), snitch to the guards (with the double game).
   School place actions agreed for the first version: study (smarts up), PE (strength up), skip class (respect up,
   smarts down, the teacher may catch you), theft from the locker room (money up, soul down, respect down if caught).
   Cheating: not for now.
   Person actions toward a pupil agreed for the first version: befriend (opinion up), take a lunch (a little money
   and respect, soul down, the victim's opinion down, may end in a fight), challenge to a fight (the existing fight
-  minigame; the outcome moves respect and opinion). Probably also: ask for help with studying (the smarter that
+  minigame; the outcome moves respect and opinion). Maybe also (not confirmed): ask for help with studying (the smarter that
   pupil is, the more smarts the player gains). Help, threaten, ask a favor: not for now.
   The class has six to eight pupils in the first version, each a living person.
   Elementary school lasts to about 14 or 15; after it the player may choose to enroll in high school (optional).
@@ -173,9 +188,28 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   harder to reach), expulsion (too many heavier offences: school ends early, high school is closed).
   After school the pupils stay: for now the game just keeps them and their opinion of the player, without a role.
   The main goal is that they hold a role later in life, given to them as the concepts they can appear in get built.
-  Doctor's office: one office in the first version with one action, treatment (pay, HP comes back), and who the
-  doctor is matters little. Later goal: two offices to choose from, where whether a doctor reports you depends on
-  the doctor's traits and opinion of the player. Build the first one so the second is easy to add.
+  Doctor's office, not confirmed (the owner named two options): one office with one action, treatment (pay, HP
+  comes back), where who the doctor is matters little; or two offices to choose from, where whether a doctor reports
+  you depends on the doctor's traits and opinion of the player. Proposed: the first now, the second later.
+  Businesses: robbing a business is one concept, designed separately later; inside it the player picks the kind of
+  job (e.g. petty theft, a night break-in, a daytime robbery or something else; the kinds are not fixed). For now
+  only its existence is agreed. Racket: agreed; it also affects the owner (a living person); details to design.
+  Buying is its own independent concept: what and where the character can buy is planned separately.
+  Bank (first version): a place with an owner, a protector (the slot may be empty) and a value; it can be bought
+  (through the buying concept), money can be laundered through it, and it is tied to the robbery concept. No credit
+  or similar services for now (an account for keeping money was not chosen either). Laundering itself (dirty and
+  clean money, how it is washed) is still to be designed.
+  Prison (first version): a place like the school: its own place actions (listed below), a
+  group of living inmates whose relations can matter later (they can get roles outside, like the pupils), and its
+  own dossier (good behaviour shortens the sentence, offences lengthen it). Escape is in: the player can try to
+  break out (e.g. through the sneaking minigame); its consequences are still to be designed.
+  Prison place actions agreed for the first version: yard training (strength up), workshop work (a little money and
+  good behaviour, which shortens the sentence), library (smarts up), smuggling (selling cigarettes and small items:
+  money and respect up; if caught, the sentence gets longer); plus escape.
+  Gym (first version, the owner's idea): a business like the others, but without robbery; its own action is
+  training (costs money, strength up, the less the higher strength already is).
+  Police station (first version): no player actions for now; it holds the inspector (the law's living person) and
+  the criminal record, and arrests come from it.
   School (first version): a place with actions that can change stats, and a group of living people (the pupils)
   whose relations with the player can come to mean something during the game.
   The character has no place of its own in the city at first (the whole city is equally near). When buying a home is
