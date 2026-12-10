@@ -44,8 +44,8 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   `startSling({ scene, str?, smarts?, end? }, title)`, or a choice returns `{ sling: { scene, end(grade, hits) } }`;
   str/smarts default to the life's, and for ages 5-12 strength is measured against a child's 5-20 (slStr; older ages not decided).
   Used by the 'uncle', 'bet' and 'windows' stories (scenes 'cans' and 'house'; target kinds can and window); test room in Profile (a Settings button shows the Scene, Weak/Average/Strong and Dim/Average/Sharp picks).
-  Agreed plan done for the first version (feel, stats, uncle, kids' bet, windows); TODO later: tutorial.
-  Target: an average character hits about 3 of 5 (owner's playtest: 2.4 on a small test-room scene). TODO later (owner): a short slingshot tutorial.
+  Agreed plan done for the first version (feel, stats, uncle, kids' bet, windows). No tutorial (owner).
+  Target: an average character hits about 3 of 5 (owner's playtest: 2.4 on a small test-room scene).
   Memory minigame (pairs, DEBTORS): `startMemory(job, title)`; cards start hidden, matched pairs are taken; used by the collect test, test room in Profile.
   Collect night: P.collect holds the notebook (3 DEBTORS); events debtor/sweep/handover; skimming or lying for a debtor can be found out.
   Anyone noticing you = alarm: the guard chases 2 steps per turn and must tackle you, gives up if you stay hidden;
@@ -229,3 +229,10 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
    they affect and how they change is NOT decided yet and will be defined together; the current code stays until then.
 3. Phase 3: businesses, property, money laundering, courts and lawyers.
 4. Phase 4: art, sound, balance, store release (Capacitor).
+
+Look: the "Noir Dossier" redesign is in the game (0.34), ported from the artifact https://claude.ai/artifact/UbaNMiJxAhJLJSv6YU5dDM
+(brief and the owner's feedback: chat "Igra dizajn pristup"). The design is NOT final: the owner may still change it, and the
+safe, memory and profile screens were not reviewed by the owner yet. Only the look was ported; rules and numbers are the code's.
+Gold only for family membership and rank; manila paper only for rare moments (a note, the death certificate).
+Minigames fill the screen (showModal(html, 'mgo'), mgHead, a status strip); an outcome lands on the same event sheet (EV).
+Open question for the owner: the death certificate has no "Remarks"/verdict line (no verdict texts exist yet).
