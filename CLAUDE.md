@@ -149,9 +149,13 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   the game is still played through the menus (tapping a place to get its moves is not agreed).
   Same layout in every life (the places are always there), but a different state each life: who holds what, who the
   boss is, how strong everyone is.
-  Every place carries: its type and moves, an owner (a living person who remembers what the player did), a protector
-  (whom it pays, or nobody: the slot can be empty; a family's territory is simply the places paying it) and a value (how much a robbery, a racket or
-  ownership brings). A changing state (new owner, ruin, fire, closing) comes later with the living world.
+  Two kinds of places. Businesses (shops, gym, bank) carry their type and moves, an owner (a living person who
+  remembers what the player did), a protector (whom it pays, or nobody: the slot can be empty; a family's territory
+  is simply the places paying it) and a value (how much a robbery, a racket or ownership brings); they share one base
+  of actions (racket, buying, robbery), and each business type drops what does not fit and adds its own (the gym has
+  no robbery but has training; the bank has laundering). Institutions (school, prison, police station) have a head
+  as a living person (principal, warden, police chief) and their own dossier with punishments, and no protector or
+  value. A changing state (new owner, ruin, fire, closing) comes later with the living world.
   First set of places, only those the owner is sure about: school, doctor's office, basic businesses, bank (the place
   exists first; stealing, buying and owning are developed later), prison, gym, police station. Family
   seats: not listed until the families concept is worked out in detail. The
