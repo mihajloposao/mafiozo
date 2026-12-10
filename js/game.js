@@ -23,6 +23,11 @@ const cash = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString(
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const esc = s => String(s).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
 const $ = sel => document.querySelector(sel);
+const num = n => (n < 0 ? `−${-n}` : `${n}`); // a real minus sign on screen
+const signed = n => (n > 0 ? `+${n}` : num(n));
+const mmss = s => { const t = Math.max(0, Math.ceil(s)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+// A family's seal: dashed until you belong to that family, gold once you do. size: '' | 'lg' | 'xl'.
+const seal = (fam, gold, size = '') => `<span class="seal ${size}${gold ? ' gold' : ''}" aria-hidden="true"><span>${esc(fam[0])}</span></span>`;
 
 // An outcome: a line for the life log, stat effects, and the cause of death if it kills you.
 const ok = (text, fx = {}, cause) => ({ text, fx, cause, tone: 'good' });
@@ -119,11 +124,13 @@ function ageUp() {
   if (P.pending.length) return nextEvent();
   P.age++;
   newYear();
+  const hp = P.health;
   applyFx({ health: rnd(0, 5) }); // agreed: HP grows by itself 0-5 a year, up to the age cap; nothing else changes by itself
   queueChallenge();
   save();
-  render();
-  nextEvent();
+  render({ fresh: true, moved: { health: P.health - hp } }); // the new age flips in, the year's heading types itself
+  const age = P.age;
+  setTimeout(() => { if (P && P.alive && P.age === age && modal.hidden && sheet.hidden) nextEvent(); }, 520);
 }
 
 // The yearly challenge: first a minigame that fits the age (never the same one twice in a row when there is a
@@ -153,21 +160,27 @@ function nextEvent() {
     const { id, c } = P.pending[0];
     const e = EVENTS.find(x => x.id === id);
     if (!e) { P.pending.shift(); continue; }
-    if (e.auto) { P.pending.shift(); return resolve(e.auto(P, c), titleOf(e, c)); }
+    if (e.auto) { P.pending.shift(); EV = evOf(e, c); return resolve(e.auto(P, c), EV.title); }
     return showEvent(e, c);
   }
 }
 
+// The event on screen, kept so its outcome can land on the same sheet (also after a minigame) and the minigames
+// can show the family's seal.
+let EV = null;
+const COLLECT_NIGHT = ['debtor', 'sweep', 'handover'];
+const evOf = (e, c) => ({ title: titleOf(e, c), kicker: `Age ${P.age} · Event`,
+  fam: FAMILY_TESTS.includes(e.id) ? c.fam : COLLECT_NIGHT.includes(e.id) ? P.collect?.fam : null });
+
 function showEvent(e, c) {
-  const choices = e.choices
-    .map((ch, i) => `<button class="opt" data-choice="${i}">${esc(typeof ch.label === 'function' ? ch.label(P, c) : ch.label)}</button>`)
-    .join('');
-  showModal(`<div class="card" role="dialog" aria-modal="true"><p class="kicker">Age ${P.age} · Event</p><h2>${esc(titleOf(e, c))}</h2><p>${esc(e.text(P, c))}</p>${e.hint ? `<p class="tell">${esc(e.hint)}</p>` : ''}<div class="choices">${choices}</div></div>`);
+  EV = { ...evOf(e, c), text: e.text(P, c), hint: e.hint, choices: e.choices.map(ch => (typeof ch.label === 'function' ? ch.label(P, c) : ch.label)) };
+  showModal(eventSheet(EV));
 }
 
 function choose(i) {
   const { id, c } = P.pending.shift();
   const e = EVENTS.find(x => x.id === id);
+  if (EV) EV.chosen = EV.choices?.[i];
   play(e.choices[i].run(P, c), titleOf(e, c));
 }
 
@@ -175,12 +188,40 @@ function choose(i) {
 const play = (r, title) => (r.fight ? startFight(r, title) : r.sneak ? startSneak(r.sneak, title) : r.safe ? startSafe(r.safe, title) : r.memory ? startMemory(r.memory, title) : r.sling ? startSling(r.sling, title) : resolve(r, title));
 
 function resolve(r, title) {
+  const was = Object.fromEntries(STATS.map(([k]) => [k, P[k]])), tone = r.tone || 'meh';
   const fx = applyFx(r.fx);
-  note(r.text, r.tone, fx);
+  note(r.text, tone, fx);
   if (P.health <= 0 && P.alive) die(r.cause || 'Your injuries were too much');
   save();
+  const still = !modal.hidden && !!modal.querySelector('.evs'); // the choice was made on this sheet: no new drop
   render();
-  showModal(`<div class="card ${r.tone}" role="dialog" aria-modal="true"><p class="kicker">Age ${P.age}</p><h2>${esc(title)}</h2><p>${esc(r.text)}</p>${fx ? `<p class="fx">${esc(fx)}</p>` : ''}<div class="choices"><button class="primary" data-do="next">Continue</button></div></div>`);
+  const ev = EV && EV.title === title ? EV : { title, kicker: `Age ${P.age}` };
+  EV = null;
+  showModal(eventSheet(ev, { text: r.text, tone, fx, still, moved: Object.fromEntries(STATS.map(([k]) => [k, P[k] - was[k]])) }));
+  const box = modal.querySelector('.evs-in'), from = modal.querySelector('.opt.chosen') || modal.querySelector('.outc');
+  if (box && from && box.scrollHeight > box.clientHeight) box.scrollTop = from.offsetTop - 16; // bring the outcome up
+}
+
+// Stamps and stat lines. An fx summary reads like "+$300 · Respect +4 · Heat -2".
+const STAMP = { good: 'Good', bad: 'Bad', meh: 'Noted' };
+const stamp = (tone, size = '') => (STAMP[tone] ? `<em class="stamp ${tone} ${size}">${STAMP[tone]}</em>` : '');
+const fxParts = fx => fx.split(' · ').map(s => {
+  const m = s.match(/^(.+) ([+-]\d+)$/), [label, v] = m ? [m[1], m[2]] : ['Cash', s], minus = v.startsWith('-');
+  return { label, val: minus ? `−${v.slice(1)}` : v, good: label === LABEL.heat ? minus : !minus }; // less heat is good
+});
+const leads = fx => `<div class="leads">${fxParts(fx).map(f => `<div class="lead"><span>${esc(f.label)}</span><i></i><b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b></div>`).join('')}</div>`;
+const chips = fx => fxParts(fx).map(f => `<span class="fxs">${esc(f.label)} <b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b></span>`).join('');
+
+// The event sheet: drops over the dossier with the choices; after a pick (or the minigame it started) the same sheet
+// shows what you chose, the outcome with its stamp and stat lines, and the stats with what changed.
+function eventSheet(ev, out) {
+  const head = `<div class="head"><div><p class="kicker">${esc(ev.kicker)}</p><h2>${esc(ev.title)}</h2></div>${ev.fam ? seal(ev.fam, P.fam?.name === ev.fam, 'lg') : ''}</div><hr class="dash">`;
+  const text = ev.text ? `<p class="ev-text${out ? ' dim' : ''}">${esc(ev.text)}</p>${!out && ev.hint ? `<p class="ev-hint">${esc(ev.hint)}</p>` : ''}` : '';
+  const body = !out ? `<div class="choices">${ev.choices.map((label, i) => `<button class="opt" data-choice="${i}"><i class="box"></i><span>${esc(label)}</span></button>`).join('')}</div>`
+    : `<div class="outc">${ev.chosen ? `<div class="opt chosen"><i class="box">X</i><span>${esc(ev.chosen)}</span></div>` : ''}
+      <div class="out"><div class="out-row"><p>${esc(out.text)}</p>${stamp(out.tone, 'lg')}</div>${out.fx ? leads(out.fx) : ''}</div></div>`;
+  return `<div class="evs${out?.still ? ' still' : ''}" role="dialog" aria-modal="true" aria-label="${esc(ev.title)}"><span class="clip l" aria-hidden="true"></span>
+    <div class="evs-in">${head}${text}${body}<div class="gap"></div>${out ? '<button class="stamp-btn" data-do="next">Continue</button>' : ''}${statGrid(out?.moved)}</div></div>`;
 }
 
 // ---------- fights ----------
@@ -191,7 +232,6 @@ function resolve(r, title) {
 // lost stamina makes the needle faster and the zones narrower.
 const MOVES = { punch: 'Punch', block: 'Block', grapple: 'Grapple' };
 const TELLS = { punch: 'pulls a fist back', block: 'raises both arms', grapple: 'crouches low, arms wide' };
-const MOVE_ICON = { punch: '👊', block: '🛡️', grapple: '🤼', flee: '🏃' };
 const COUNTER = { punch: 'block', grapple: 'punch', block: 'grapple' }; // the best answer to each move (test room reads)
 const COST = { punch: 25, grapple: 30, block: 0, flee: 0 }; // stamina a move costs the one who makes it
 const DRAIN = { punch: 5, grapple: 20 }; // stamina a landed move takes from the one it hits
@@ -216,11 +256,16 @@ function startFight(r, title) {
   fightMenu();
 }
 
+// A minigame fills the screen: kicker, title (and the place), the family's seal on a family job.
+const mgHead = (kicker, title, place = '', fam = null) => `<div class="mg-head"><div><p class="kicker">${esc(kicker)}</p><h2>${esc(title)}</h2>${place ? `<p class="place">${esc(place)}</p>` : ''}</div>${fam ? seal(fam, P?.fam?.name === fam, 'lg') : ''}</div>`;
+const sv = (label, val, id = '') => `<span><small>${label}</small><b${id ? ` id="${id}"` : ''}>${val}</b></span>`; // one value in a status strip
+const jobFam = job => (job.end && EV ? EV.fam : null); // test rooms have no family
+
 function fightCard(body) {
-  const bar = (label, v, max, cls) => `<div class="hp ${cls}"><span>${esc(label)}</span><b>${Math.max(0, v)}</b><i style="--v:${(Math.max(0, v) / max) * 100}%"></i></div>`;
-  return `<div class="card fight" role="dialog" aria-modal="true"><p class="kicker">Round ${F.round} · Strength ${P.str}</p><h2>${esc(F.title)}</h2>
-    <div class="hps">${bar('You', F.you, F.youMax, 'me')}${bar('Stamina', F.stam, F.stamMax, 'stam')}${bar(F.foe.name, F.them, F.foe.hp, 'foe')}</div>
-    ${F.last ? `<p class="flog">${esc(F.last)}</p>` : ''}${body}</div>`;
+  const gauge = (label, v, max, cls) => { v = Math.max(0, v); return `<div class="gauge ${cls}${cls === 'hp' && v < max / 4 ? ' low' : ''}"><div><span>${label}</span><b>${cls === 'hp' ? `${v}/${max}` : v}</b></div><i style="--v:${(v / max) * 100}%"></i></div>`; };
+  const card = (who, name, hp, hpTop, st, stTop) => `<div class="fcard"><div class="who"><small>${who}</small><b>${esc(name)}</b></div>${gauge('HP', hp, hpTop, 'hp')}${gauge('Stamina', st, stTop, 'st')}</div>`;
+  return `<div class="mg fight" role="dialog" aria-modal="true">${mgHead(`Round ${F.round} · Strength ${P.str}`, F.title, '', F.test ? null : EV?.fam)}
+    <div class="fighters">${card('You', P.first, F.you, F.youMax, F.stam, F.stamMax)}${card('Opponent', cap(F.foe.name), F.them, F.foe.hp, F.fstam, F.fstamMax)}</div>${body}</div>`;
 }
 
 // Each round the needle waits a moment (longer with smarts), then crosses the meter once. The zones are wider with
@@ -240,11 +285,14 @@ function fightMenu() {
   const t0 = (F.t0 = performance.now());
   const shown = F.v2 ? F.shown : chance(P.smarts / 130) ? F.next : null;
   const tell = (shown ? `${cap(F.foe.name)} ${TELLS[shown]}.` : `You can't read ${F.foe.name}.`) + (F.fstam < 30 ? ` ${cap(F.foe.name)} is out of breath.` : '');
-  showModal(fightCard(`<p class="tell">${esc(tell)}</p>
-    <div class="meter"><i class="solid" style="left:${x}%;width:${solid}%"></i><i class="perfect" style="left:${F.zone.px}%;width:${perfect}%"></i><b id="needle"></b></div>
-    <div class="moves">${Object.entries(MOVES).map(([k, v]) => `<button class="opt" data-move="${k}">${v}<small>${k === 'block' ? '+15' : `−${COST[k]}`} stamina</small></button>`).join('')}</div>
-    <p class="rules">Tap a move while the needle is in the bright zone. It crosses only once: hesitate and the hit lands unopposed.<br>Punch hits hardest, Block stops it · Grapple hits softer, breaks Block and drains stamina · Punch and Grapple both land<br>Timing counts for every move. Only a clean block gets stamina back; the less stamina, the faster the needle and the narrower the zones.${F.v2 ? '<br>A tell can be a feint, and fighters punish a move you keep repeating.' : ''}</p>
-    <button class="ghost flee" data-do="flee">Run for it</button>`));
+  const lab = v => Math.min(91, Math.max(9, v)); // labels under the track stay on it
+  const sloppy = x > 100 - x - solid ? x / 2 : (x + solid + 100) / 2; // in the bigger empty part
+  showModal(fightCard(`<div class="tellbox">${F.last ? `<p class="last">${esc(F.last)}</p>` : ''}<p class="tell">${esc(tell)}</p></div>
+    <div class="timing"><div class="track"><i class="solid" style="left:${x}%;width:${solid}%"></i><i class="perfect" style="left:${F.zone.px}%;width:${perfect}%"></i><b id="needle"></b></div>
+      <div class="zl" aria-hidden="true"><span style="left:${lab(sloppy)}%">Sloppy</span><span class="p" style="left:${lab(F.zone.px + perfect / 2)}%">Perfect</span><i style="left:${x}%;width:${solid}%"></i><span class="s" style="left:${lab(x + solid / 2)}%">Solid</span></div></div>
+    <div class="moves">${Object.entries(MOVES).map(([k, v]) => `<button class="mv" data-move="${k}">${v}<small>${k === 'block' ? '+15' : `−${COST[k]}`} stamina</small></button>`).join('')}</div>
+    <button class="walk" data-do="flee">Run for it</button>
+    <p class="mg-rules">Tap a move while the needle is in the bright zone. It crosses only once: hesitate and the hit lands unopposed.<br>Punch hits hardest, Block stops it · Grapple hits softer, breaks Block and drains stamina · Punch and Grapple both land<br>Timing counts for every move. Only a clean block gets stamina back; the less stamina, the faster the needle and the narrower the zones.${F.v2 ? '<br>A tell can be a feint, and fighters punish a move you keep repeating.' : ''}</p>`), 'mgo');
   const sweep = () => {
     if (!F || F.t0 !== t0) return; // the next round or the end of the fight stops this loop
     const pos = needlePos();
@@ -319,10 +367,13 @@ function hitRound({ dealt = 0, took = 0, text, mine = null, label = '', flabel =
   F.clash = { mine, label, theirs: F.next, flabel, text, dealt, took };
   F.ended = F.them <= 0 ? 'win' : F.you <= 0 ? 'lose' : null;
   const c = F.clash, name = cap(F.foe.name);
-  const side = (who, move, note) => `<div><small>${esc(who)}</small><b>${move ? MOVE_ICON[move] : '…'}</b><span>${move ? MOVES[move] || 'Ran' : 'Nothing'}</span>${note ? `<em>${esc(note)}</em>` : ''}</div>`;
-  showModal(fightCard(`<div class="clash">${side('You', c.mine, c.label)}<i>vs</i>${side(name, c.theirs, c.flabel)}</div>
-    <p class="flog">${esc(c.text)} (You −${c.took} · ${esc(name)} −${c.dealt})</p>
-    <button class="primary next" data-do="fightNext">${F.ended ? 'Continue' : 'Next round'}</button>`));
+  const GRADE = { 'Perfect!': 'good', 'Solid.': 'plain', 'Sloppy.': 'bad', 'Too slow.': 'bad' }; // a timing grade is a stamp
+  const side = (who, move, note, cls = '') => `<div class="${cls}"><small>${esc(who)}</small><b>${move ? MOVES[move] || 'Ran' : 'Nothing'}</b>${note ? `<em class="stamp ${GRADE[note] || ''}">${esc(note.replace(/[.!]$/, ''))}</em>` : ''}</div>`;
+  const dmg = (label, n, cls) => `<div class="lead"><span>${label}</span><i></i><b class="${n ? cls : 'mute'}">${n ? `−${n}` : '0'}</b></div>`;
+  showModal(fightCard(`<section class="report"><h3 class="rule-h">Incident report · Round ${F.round}</h3>
+      <div class="clash">${side('You', c.mine, c.label)}<span>vs</span>${side(name, c.theirs, c.flabel, 'r')}</div>
+      <p>${esc(c.text)}</p><div class="leads">${dmg('Damage dealt', c.dealt, 'c-up')}${dmg('Damage taken', c.took, 'c-down')}</div></section>
+    <div class="grow"></div><button class="stamp-btn" data-do="fightNext">${F.ended ? 'Continue' : 'Next round'}</button>`), 'mgo');
 }
 
 function fightNext() {
@@ -347,9 +398,9 @@ function endFight(kind) {
   if (F.test) { // fight test room: show the result, touch nothing in the life
     const { title, foe, round, testFoe } = F;
     F = null;
-    return showModal(`<div class="card ${kind === 'win' ? 'good' : 'bad'}" role="dialog" aria-modal="true"><p class="kicker">${esc(title)}</p>
-      <h2>${{ win: 'You Won', lose: 'You Lost', flee: 'You Ran' }[kind]}</h2><p>${kind === 'win' ? `You beat ${esc(foe.name)} in ${round} rounds.` : kind === 'lose' ? `${esc(cap(foe.name))} put you down in round ${round}.` : 'You ran for the door.'}</p>
-      <div class="choices"><button class="primary" data-ft="${testFoe}">Fight again</button><button class="opt" data-ft="menu">Pick another opponent</button><button class="ghost" data-ft="close">Close</button></div></div>`);
+    return showModal(`<div class="mg" role="dialog" aria-modal="true">${mgHead(title, { win: 'You Won', lose: 'You Lost', flee: 'You Ran' }[kind])}
+      <section class="report"><h3 class="rule-h">Final report</h3><p>${kind === 'win' ? `You beat ${esc(foe.name)} in ${round} rounds.` : kind === 'lose' ? `${esc(cap(foe.name))} put you down in round ${round}.` : 'You ran for the door.'}</p></section>
+      <div class="grow"></div><button class="stamp-btn" data-ft="${testFoe}">Fight again</button><button class="opt" data-ft="menu">Pick another opponent</button><button class="walk" data-ft="close">Close</button></div>`, 'mgo');
   }
   const r = F[kind] ? F[kind](F) : meh('You ran. Your pride did not make it.', { respect: -2 });
   if (!r.exact) r.fx = { ...r.fx, health: (r.fx.health || 0) - Math.round(F.taken * 0.35) }; // `exact` outcomes set their own injuries
@@ -373,9 +424,10 @@ function foeThinks() {
 }
 
 function fightTestMenu() {
-  showModal(`<div class="card" role="dialog" aria-modal="true"><p class="kicker">Fight test</p><h2>Pick a Sparring Partner</h2>
-    <p>Extra rules here: a tell can be a feint, and fighters punish a move you keep repeating. Nothing here affects your life.</p>
-    <div class="choices">${SPARRING.map((f, i) => `<button class="opt" data-ft="${i}">${esc(cap(f.name))} · ${f.level}</button>`).join('')}<button class="ghost" data-ft="close">Close</button></div></div>`);
+  showModal(`<div class="mg" role="dialog" aria-modal="true">${mgHead('Fight test', 'Pick a Sparring Partner')}
+    <p class="tip">Extra rules here: a tell can be a feint, and fighters punish a move you keep repeating. Nothing here affects your life.</p>
+    <div class="choices">${SPARRING.map((f, i) => `<button class="opt" data-ft="${i}">${esc(cap(f.name))} · ${f.level}</button>`).join('')}</div>
+    <div class="grow"></div><button class="walk" data-ft="close">Close</button></div>`, 'mgo');
 }
 
 function ftCmd(v) {
@@ -626,47 +678,49 @@ function sneakCmd(cmd) {
 function renderSneak() {
   const cover = {}, next = {}, route = new Set(), readsRoutes = !!P && P.smarts >= 65;
   for (const g of S.guards) {
-    for (const [x, y, dist] of sightOf(g)) {
-      const c = (cover[`${x},${y}`] ||= {});
-      c[g.type] = Math.max(c[g.type] || 0, dist <= 1.5 ? 0.5 : dist <= 2.5 ? 0.36 : 0.24); // stronger close to the source
+    for (const [x, y, dist] of sightOf(g)) { // one red for every watcher, stronger close to a guard or camera
+      const k = `${x},${y}`;
+      cover[k] = Math.max(cover[k] || 0, g.type === 'dog' ? 0.2 : dist <= 1.5 ? 0.42 : dist <= 2.5 ? 0.3 : 0.2);
     }
     if (g.down || !g.plan) continue;
     if (g.plan.to) next[g.plan.to.join(',')] = g.type;
     if (g.plan.run) g.path.slice(0, 2).forEach(t => (next[t.join(',')] = 'cop')); // two steps a turn
     if (g.type === 'cop' && readsRoutes) g.path.forEach(([x, y]) => route.add(`${x},${y}`)); // only smart crooks read the route
   }
-  const me = esc(P ? P.first[0] + P.last[0] : 'ME');
   let cells = '';
   S.tiles.forEach((row, y) => row.forEach((t, x) => {
-    const key = `${x},${y}`, g = guardAt(x, y), c = cover[key] || {}, d = Math.abs(x - S.x) + Math.abs(y - S.y);
-    const ko = S.guards.some(o => o.down && o.x === x && o.y === y);
-    const cls = [t === '#' ? 'wall' : t === 'B' ? 'cover' : 'floor', g && g.type === 'cam' && 'camera',
-      c.cop && 'cop', c.cam && 'cam', c.dog && 'smell', next[key] && `next-${next[key]}`, route.has(key) && 'route',
+    const key = `${x},${y}`, g = guardAt(x, y), a = cover[key], d = Math.abs(x - S.x) + Math.abs(y - S.y);
+    const ko = S.guards.find(o => o.down && o.x === x && o.y === y);
+    const cls = ['#B'.includes(t) && 'block', a && 'seen', next[key] && 'next', // walls and desks: one filled block
       !S.over && (S.aiming ? d <= 3 && clearAt(x, y) && 'aim' : d === 1 && walkable(x, y) && 'near')].filter(Boolean).join(' ');
-    let inner = { '*': S.room.target, $: S.room.bonus.icon, S: '🚪', R: '🚪' }[t] || (ko ? '💤' : '');
-    if (x === S.x && y === S.y) inner = `<span class="me">${me}</span>`;
+    const icon = { '*': S.room.target, $: S.room.bonus.icon, S: '🚪', R: '🚪' }[t];
+    let inner = icon ? `<span class="e">${icon}</span>` : ko ? `<span class="e ko">${ko.icon || GUARD_ICON.cop}</span>` : '';
+    if (x === S.x && y === S.y) inner = '<span class="e">🥷</span>';
     else if (g) {
       const p = g.plan || {}, arrow = p.run ? '!' : p.to ? ARROW[dirOf([g.x, g.y], p.to)] : p.face ? ARROW[p.face] : '';
-      inner = (g.icon || GUARD_ICON[g.type]) + (arrow ? `<i class="nx ${g.type}">${arrow}</i>` : '');
+      inner = (g.type === 'cam' ? `<i class="camb"></i>${CAM_SVG.replace('<svg', `<svg${g.face.includes('left') ? ' style="transform:scaleX(-1)"' : ''}`)}`
+        : `<span class="e">${g.icon || GUARD_ICON[g.type]}</span>`) + (arrow ? `<i class="ar">${arrow}</i>` : '');
     }
-    cells += `<button class="tl ${cls}" style="--ac:${c.cop || 0};--ak:${c.cam || 0}" data-tile="${key}" aria-label="Tile ${x + 1}, ${y + 1}">${inner}</button>`;
+    if (route.has(key)) inner += '<i class="rt"></i>';
+    cells += `<button class="tl ${cls}"${a ? ` style="--a:${a}"` : ''} data-tile="${key}" aria-label="Tile ${x + 1}, ${y + 1}">${inner}</button>`;
   }));
   const tip = S.aiming ? 'Tap a tile up to 3 steps away to toss the coin.' : S.msg || `Grab the ${S.room.target} and get back to the door 🚪.`;
-  const mission = !!S.job.end;
+  const mission = !!S.job.end, alarm = !S.over && chased();
   const controls = S.over
-    ? (mission ? `<button class="primary" data-sn="done">Continue</button>` : `<button class="primary" data-sn="retry">Try again</button><button class="ghost" data-sn="quit">Close</button>`)
-    : `<button class="opt" data-sn="wait">Wait</button><button class="opt" data-sn="coin"${S.coins ? '' : ' disabled'}>${S.aiming ? 'Cancel' : `Coin ×${S.coins}`}</button><button class="ghost" data-sn="quit"${mission && chased() ? ' disabled' : ''}>${mission ? 'Give up' : 'Quit'}</button>`;
-  const [title, tone] = S.over ? ENDING[S.over] : ['Sneak In', ''];
-  showModal(`<div class="card sneak ${tone}" role="dialog" aria-modal="true">
-    <p class="kicker">${esc(S.job.label || 'Test room')} · Move ${S.moves}${S.limit ? `/${S.limit}` : ''}${S.got ? ' · Got it' : ''}${!S.over && chased() ? ' · <span class="alarm">Alarm</span>' : ''}</p>
-    <h2>${title}</h2>
-    <p class="tell">${esc(tip)}</p>
-    <div class="sgrid" style="--cols:${S.tiles[0].length}">${cells}</div>
-    <div class="row sctl">${controls}</div>
-    <div class="legend"><span><i class="k cop"></i>Guard sees</span><span><i class="k cam"></i>Camera sees</span><span><i class="k dog"></i>Dog smells</span></div>
-    <p class="rules">${S.mask ? 'In disguise, guards only notice you right next to them, but then they never let go. ' : ''}${S.limit ? 'When the move counter runs out, the next shift walks in. ' : ''}Walls and desks block the view. Arrows show each one's next move. ${readsRoutes ? 'Your smarts let you read the guard\'s route (dots).' : 'A smarter crook could read the guard\'s whole route.'} If anyone notices you, the guard runs 2 steps for each of yours and has to catch you. Get out of sight and the guard gives up. Step on a guard from behind to knock them out.</p></div>`);
-  modal.querySelector('.sctl button')?.focus();
+    ? (mission ? '<button class="stamp-btn" data-sn="done">Continue</button>' : '<div class="row"><button class="stamp-btn" data-sn="retry">Try again</button><button class="ghost" data-sn="quit">Close</button></div>')
+    : `<div class="ctl3"><button class="mv" data-sn="wait">Wait</button><button class="mv" data-sn="coin"${S.coins ? '' : ' disabled'}>${S.aiming ? 'Cancel' : `Coin ×${S.coins}`}</button><button class="mv quiet" data-sn="quit"${mission && chased() ? ' disabled' : ''}>${mission ? 'Give up' : 'Quit'}</button></div>`;
+  const title = S.over ? ENDING[S.over][0] : 'Sneak In';
+  showModal(`<div class="mg sneak" role="dialog" aria-modal="true">${mgHead(S.job.label || 'Test room', title, '', jobFam(S.job))}
+    <div class="strip">${sv('Move', `${S.moves}${S.limit ? `/${S.limit}` : ''}`)}${sv('Coins', S.coins)}${sv('Target', S.got ? 'Got it' : 'Not yet')}${alarm ? '<span class="alarm">Alarm</span>' : ''}</div>
+    <p class="tip${alarm || S.over === 'caught' ? ' bad' : ''}">${esc(tip)}</p>
+    <div class="sgrid${alarm ? ' alarm' : ''}" style="--cols:${S.tiles[0].length}">${cells}</div>
+    <div class="grow"></div>${controls}
+    <p class="mg-rules">${S.mask ? 'In disguise, guards only notice you right next to them, but then they never let go. ' : ''}${S.limit ? 'When the move counter runs out, the next shift walks in. ' : ''}Red tiles are watched: guards and cameras see ahead, the dog smells the tiles around it. Walls and desks block the view. Arrows show each one's next move. ${readsRoutes ? 'Your smarts let you read the guard\'s route (dots).' : 'A smarter crook could read the guard\'s whole route.'} If anyone notices you, the guard runs 2 steps for each of yours and has to catch you. Get out of sight and the guard gives up. Step on a guard from behind to knock them out.</p></div>`, 'mgo');
+  modal.querySelector('.ctl3 button, [data-sn=done], [data-sn=retry]')?.focus({ preventScroll: true });
 }
+
+// A security camera, drawn in the dossier's line style (emoji cameras read as photo cameras).
+const CAM_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5l13.5 3.6-1.6 5.4L1.6 11.8z"/><path d="M16.3 11.5l3.7-1v4.2l-4.3-.9"/><path d="M8 14.3L7 18H3.5"/><path d="M3.5 15.5v5"/></svg>';
 
 // ---------- safe cracking (memory) ----------
 // Watch the owner punch in the code, then break in and type it from memory: three tries and a clock.
@@ -711,8 +765,7 @@ function breakIn() {
     if (!V || V.run !== run) return;
     const left = (V.deadline - performance.now()) / (V.job.time * 1000);
     if (left <= 0) return safeOver('late', 'Footsteps in the hall. The owner is back early.');
-    const clock = $('.clock');
-    if (clock) { clock.firstChild.style.width = `${left * 100}%`; clock.classList.toggle('low', left < 0.3); }
+    tickClock(left, V.job.time);
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -739,7 +792,8 @@ function tryCode() {
 }
 
 function safeOver(how, msg) {
-  Object.assign(V, { phase: 'over', result: how, msg, run: V.run + 1 });
+  const stopped = V.phase === 'enter' ? Math.max(0, (V.deadline - performance.now()) / 1000) : null; // the clock stops
+  Object.assign(V, { phase: 'over', result: how, msg, run: V.run + 1, stopped });
   renderSafe();
 }
 
@@ -773,22 +827,32 @@ function renderSafe() {
     enter: V.msg || 'Type the code. The owner is back when the clock runs out.',
   }[ph] || `${V.msg} The code was ${V.code}.`;
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];
-  const pad = `<div class="pad">${keys.map(k => `<button class="key${k === 'ok' ? ' ok' : ''}" data-key="${k}" aria-label="${k === 'del' ? 'Delete' : k === 'ok' ? 'Enter' : k}">${{ del: '⌫', ok: '✓' }[k] || k}</button>`).join('')}</div>`;
-  const slots = `<div class="code${V.shake ? ' shake' : ''}">${Array.from({ length: n }, (_, i) => `<span>${V.input[i] ?? '·'}</span>`).join('')}</div>`;
+  const led = ph === 'enter' ? ' on' : V.result === 'open' ? ' ok' : ''; // red while locked, lit while you type, green open
+  const pad = `<div class="plate-wrap"><div class="plate"><i class="scr"></i><i class="scr"></i><i class="scr"></i><i class="scr"></i><div class="led-row"><i class="led${led}"></i></div>
+    <div class="pad${ph === 'enter' ? ' live' : ''}">${keys.map(k => `<button class="key${k.length > 1 ? ' w' : ''}" data-key="${k}" aria-label="${k === 'del' ? 'Delete' : k === 'ok' ? 'Enter' : k}">${{ del: 'Del', ok: 'OK' }[k] || k}</button>`).join('')}</div></div></div>`;
+  const slots = `<div class="slots${V.shake ? ' shake' : ''}">${Array.from({ length: n }, (_, i) => `<span class="${V.input[i] !== undefined ? 'on' : ph === 'enter' && i === V.input.length ? 'cur' : ''}">${V.input[i] ?? '·'}</span>`).join('')}</div>`;
   const note = j.method === 'bribe' && ph !== 'watch' ? `<p class="note"><small>${esc(cap(j.insider || 'the maid'))}'s note</small>${V.code.slice(0, half).split('').join(' ')}${' _'.repeat(n - half)}</p>` : '';
-  const tries = `<p class="tries">${'●'.repeat(V.tries)}${'○'.repeat(3 - V.tries)}</p>`;
+  const left = ph === 'enter' ? (V.deadline - performance.now()) / 1000 : V.stopped ?? j.time;
   const body = {
-    choose: `<div class="choices">${Object.entries(METHODS).map(([k, v]) => `<button class="opt" data-sf="${k}">${v}</button>`).join('')}</div>`,
+    choose: `<div class="choices">${Object.entries(METHODS).map(([k, v]) => `<button class="opt" data-sf="${k}"><i class="box"></i><span>${v}</span></button>`).join('')}</div>`,
     watch: pad,
-    ready: `${note}${pad}<div class="choices"><button class="primary" data-sf="go">Break in</button></div>`,
-    enter: `${note}${slots}${tries}<div class="clock"><i></i></div>${pad}`,
-  }[ph] || `${slots}<div class="row sctl">${j.end ? '<button class="primary" data-sf="done">Continue</button>' : '<button class="primary" data-sf="retry">Try again</button><button class="ghost" data-sf="quit">Close</button>'}</div>`;
+    ready: `${note}${pad}<button class="stamp-btn" data-sf="go">Break in</button>`,
+    enter: `${note}${slots}${pad}`,
+  }[ph] || `${slots}<div class="grow"></div>${j.end ? '<button class="stamp-btn" data-sf="done">Continue</button>' : '<div class="row"><button class="stamp-btn" data-sf="retry">Try again</button><button class="ghost" data-sf="quit">Close</button></div>'}`;
   V.shake = false;
-  showModal(`<div class="card safe ${V.result === 'open' ? 'good' : V.result && V.result !== 'quit' ? 'bad' : ''}" role="dialog" aria-modal="true">
-    <p class="kicker">${esc(V.title)} · ${esc(j.place)} · ${n} digits${j.method ? ` · ${METHODS[j.method]}` : ''}</p>
-    <h2>${title}</h2><p class="tell">${esc(tell)}</p>${body}
-    ${ph === 'over' ? '' : '<div class="row sctl"><button class="ghost" data-sf="quit">Quit</button></div>'}</div>`);
-  modal.querySelector('[data-sf]:not([data-sf=quit])')?.focus();
+  showModal(`<div class="mg safe" role="dialog" aria-modal="true">${mgHead(V.title, title, `${cap(j.place)} · ${n} digits${j.method ? ` · ${METHODS[j.method]}` : ''}`, jobFam(j))}
+    <div class="strip">${sv('Tries', `${'●'.repeat(V.tries)}${'○'.repeat(3 - V.tries)}`)}${sv('Clock', mmss(left), 'clock')}</div>
+    <p class="tip${(ph === 'enter' && V.msg) || ['locked', 'late', 'found'].includes(V.result) ? ' bad' : ''}">${esc(tell)}</p>${body}
+    ${ph === 'over' ? '' : `<button class="walk" data-sf="quit">${j.end ? 'Walk away' : 'Quit'}</button>`}</div>`, 'mgo');
+  modal.querySelector('[data-sf]:not([data-sf=quit])')?.focus({ preventScroll: true });
+}
+
+// The clock in a minigame's strip: seconds left, red in the last 30%.
+function tickClock(left, total) {
+  const el = $('#clock'), t = mmss(left * total);
+  if (!el) return;
+  if (el.textContent !== t) el.textContent = t;
+  el.classList.toggle('low', left < 0.3);
 }
 
 // ---------- collecting (memory) ----------
@@ -815,8 +879,7 @@ function memStart() {
     if (!M || M.run !== run) return;
     const left = (M.deadline - performance.now()) / (M.time * 1000);
     if (left <= 0) return memOver('late', 'Time is up. Somebody called the cops.');
-    const clock = $('.clock');
-    if (clock) { clock.firstChild.style.width = `${left * 100}%`; clock.classList.toggle('low', left < 0.3); }
+    tickClock(left, M.time);
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
@@ -841,8 +904,11 @@ function memFlip(i) {
       if (!live()) return;
       [a, b].forEach(n => el(n).classList.add('got'));
       M.lock = false;
-      modal.querySelector('.haul').innerHTML = `${cash(M.taken)} <small>of ${cash(M.job.owes)}</small>`;
-      modal.querySelector('.card.memo .tell').textContent = M.msg;
+      const haul = modal.querySelector('.haul');
+      haul.innerHTML = memHaul();
+      haul.classList.toggle('c-up', M.taken >= M.job.owes);
+      modal.querySelector('.mg.memo .tip').textContent = M.msg;
+      modal.querySelector('#pairs').textContent = memPairs();
       if (M.done.every(Boolean)) setTimeout(() => live() && memOver('all', 'You cleaned the place out.'), 500);
     }, 350);
   } else {
@@ -852,7 +918,8 @@ function memFlip(i) {
 }
 
 function memOver(how, msg) {
-  Object.assign(M, { phase: 'over', result: how, msg, run: M.run + 1, lock: false });
+  const stopped = M.phase === 'play' ? Math.max(0, (M.deadline - performance.now()) / 1000) : null; // the clock stops
+  Object.assign(M, { phase: 'over', result: how, msg, run: M.run + 1, lock: false, stopped });
   renderMemory();
 }
 
@@ -870,25 +937,31 @@ function memCmd(cmd) {
   if (cmd === 'quit') { M = null; hideModal(); }
 }
 
+const memHaul = () => `${cash(M.taken)} <small>of ${cash(M.job.owes)}</small>`;
+const memPairs = () => `${M.done.filter(Boolean).length / 2}/${M.job.items.length}`;
+const MC_TILT = [-0.8, 0.5, -0.3, 0.9, 0.4, -0.6, 0.7, -0.4, -0.9, 0.3, -0.2, 0.6]; // pages of a notebook, never quite straight
+
 function renderMemory() {
-  const j = M.job, ph = M.phase;
+  const j = M.job, ph = M.phase, fam = jobFam(j);
   const cards = M.cards.map((k, i) => {
     const it = j.items[k], up = M.done[i] || M.open.includes(i);
-    return `<button class="mc${up ? ' up' : ''}${M.done[i] ? ' got' : ''}" data-card="${i}" aria-label="Card ${i + 1}"><span class="mc-in"><span class="face back">?</span><span class="face front">${it.icon}<small>${it.value ? cash(it.value) : 'junk'}</small></span></span></button>`;
+    return `<button class="mc${up ? ' up' : ''}${M.done[i] ? ' got' : ''}" style="--rot:${MC_TILT[i % MC_TILT.length]}deg" data-card="${i}" aria-label="Card ${i + 1}"><span class="mc-in">
+      <span class="face back"><span class="seal"><span>${esc(fam ? fam[0] : '?')}</span></span><small>p.${i + 1}</small></span>
+      <span class="face front"><span class="ic">${it.icon}</span><span class="nm">${esc(it.name)}</span><b${it.value ? '' : ' class="junk"'}>${it.value ? cash(it.value) : 'junk'}</b><svg class="x" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M6 6L94 94M94 6L6 94" vector-effect="non-scaling-stroke"/></svg></span></span></button>`;
   }).join('');
   const tell = ph === 'intro' ? `${cap(j.who)} owes ${cash(j.owes)} and swears there is nothing left. Flip two at a time; every pair you match, you take. You have ${M.time} seconds.`
     : ph === 'play' ? M.msg || 'Every pair you match, you take.' : `${M.msg} You took ${cash(M.taken)} of the ${cash(j.owes)} owed.`;
-  const controls = ph === 'intro' ? '<button class="primary" data-mm="start">Start</button><button class="ghost" data-mm="quit">Quit</button>'
-    : ph === 'play' ? '<button class="ghost" data-mm="quit">Quit</button>'
-    : j.end ? '<button class="primary" data-mm="done">Continue</button>' : '<button class="primary" data-mm="retry">Try again</button><button class="ghost" data-mm="quit">Close</button>';
-  showModal(`<div class="card memo ${ph === 'over' ? (M.taken >= j.owes ? 'good' : 'bad') : ''}" role="dialog" aria-modal="true">
-    <p class="kicker">${esc(M.title)} · ${esc(j.place)}</p>
-    <h2>${ph === 'over' ? { all: 'Cleaned Out', late: 'Time\'s Up', quit: 'Walked Out' }[M.result] : 'Clean the Place Out'}</h2><p class="tell">${esc(tell)}</p>
-    <p class="haul">${cash(M.taken)} <small>of ${cash(j.owes)}</small></p>
-    ${ph === 'play' ? '<div class="clock"><i></i></div>' : ''}
+  const walk = `<button class="walk" data-mm="quit">${j.end ? 'Walk away' : 'Quit'}</button>`;
+  const controls = ph === 'intro' ? `<button class="stamp-btn" data-mm="start">Start</button>${walk}` : ph === 'play' ? walk
+    : j.end ? '<button class="stamp-btn" data-mm="done">Continue</button>' : '<div class="row"><button class="stamp-btn" data-mm="retry">Try again</button><button class="ghost" data-mm="quit">Close</button></div>';
+  const left = ph === 'play' ? (M.deadline - performance.now()) / 1000 : M.stopped ?? M.time;
+  showModal(`<div class="mg memo" role="dialog" aria-modal="true">${mgHead(M.title, ph === 'over' ? { all: 'Cleaned Out', late: 'Time\'s Up', quit: 'Walked Out' }[M.result] : 'Clean the Place Out', cap(j.place), fam)}
+    <div class="strip">${sv('Pairs', memPairs(), 'pairs')}${sv('Clock', mmss(left), 'clock')}</div>
+    <p class="tip${M.result === 'late' ? ' bad' : ''}">${esc(tell)}</p>
     <div class="mgrid">${cards}</div>
-    <div class="row sctl">${controls}</div></div>`);
-  modal.querySelector('[data-mm=start], [data-mm=retry]')?.focus();
+    <div class="lead taken"><span>Taken</span><i></i><b class="haul${M.taken >= j.owes ? ' c-up' : ''}">${memHaul()}</b></div>
+    <div class="grow"></div>${controls}</div>`, 'mgo');
+  modal.querySelector('[data-mm=start], [data-mm=retry], [data-mm=done]')?.focus({ preventScroll: true });
   if (ph === 'over') modal.querySelectorAll('.mc:not(.up)').forEach((el, k) => setTimeout(() => el.classList.add('up'), 250 + k * 80)); // show what you missed
 }
 
@@ -943,15 +1016,14 @@ function renderSling() {
     + row('Strength', 'str', [[10, 'Weak'], [50, 'Average'], [90, 'Strong']])
     + row('Smarts', 'smarts', [[10, 'Dim'], [50, 'Average'], [90, 'Sharp']]) : '';
   const settings = `<button class="ghost" data-sl="settings">${slTest.open ? 'Hide settings' : 'Settings'}</button>`;
-  const controls = !over ? (j.test ? `${settings}<button class="ghost" data-sl="quit">Quit</button>` : '')
-    : j.end ? '<button class="primary" data-sl="done">Continue</button>' : `<button class="primary" data-sl="retry">Try again</button>${settings}<button class="ghost" data-sl="quit">Close</button>`;
-  showModal(`<div class="card sling ${over ? (SL.result === 'bad' ? 'bad' : 'good') : ''}" role="dialog" aria-modal="true">
-    <p class="kicker">${esc(SL.title)} · ${esc(SL.sc.name)}</p>
-    <h2>${title}</h2><p class="tell">${esc(tell)}</p>
-    <p class="sl-hud" id="sl-hud">${slHud()}</p>
+  const controls = !over ? (j.test ? `<div class="row">${settings}<button class="ghost" data-sl="quit">Quit</button></div>` : '')
+    : j.end ? '<button class="stamp-btn" data-sl="done">Continue</button>' : `<button class="stamp-btn" data-sl="retry">Try again</button><div class="row">${settings}<button class="ghost" data-sl="quit">Close</button></div>`;
+  showModal(`<div class="mg sling" role="dialog" aria-modal="true">${mgHead(SL.title, title, SL.sc.name, jobFam(j))}
+    <div class="strip" id="sl-hud">${slHud()}</div>
+    <p class="tip${over && SL.result === 'bad' ? ' bad' : ''}">${esc(tell)}</p>
     <canvas id="sling" width="${SL_W}" height="${SL_H}" aria-label="Slingshot range: drag down and let go to shoot"></canvas>
-    ${picks}${controls ? `<div class="row sctl">${controls}</div>` : ''}</div>`);
-  modal.querySelector('[data-sl=retry], [data-sl=done]')?.focus();
+    ${picks}${controls}</div>`, 'mgo');
+  modal.querySelector('[data-sl=retry], [data-sl=done]')?.focus({ preventScroll: true });
   const cv = $('#sling'), dpr = window.devicePixelRatio || 1, cs = getComputedStyle(modal), card = modal.firstElementChild;
   const room = modal.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - (card.scrollHeight + card.offsetHeight - card.clientHeight - cv.offsetHeight);
   if (room < cv.offsetHeight) cv.style.width = `${Math.max(200, Math.floor(room * SL_W / SL_H))}px`; // short screens: the whole card fits
@@ -972,7 +1044,7 @@ function renderSling() {
   requestAnimationFrame(frame);
 }
 
-const slHud = () => `<span class="stones">${'●'.repeat(SL.left)}${'○'.repeat(SLING.stones - SL.left)}</span><span>${plural(SL.hits, 'hit')}</span>`;
+const slHud = () => sv('Stones', `${'●'.repeat(SL.left)}${'○'.repeat(SLING.stones - SL.left)}`) + sv('Hits', SL.hits);
 
 function slPoint(e) {
   const r = SL.cv.getBoundingClientRect();
@@ -1091,7 +1163,7 @@ function slDraw(now) {
 
   SL.fx = SL.fx.filter(f => now - f.t0 < 800);
   c.textAlign = 'center';
-  c.font = '800 16px "Big Shoulders Display", "Arial Narrow", sans-serif';
+  c.font = '400 16px "Special Elite", "Courier New", monospace';
   for (const f of SL.fx) {
     const k = (now - f.t0) / 800;
     c.globalAlpha = 1 - k;
@@ -1101,7 +1173,7 @@ function slDraw(now) {
       c.arc(f.x, f.y, 3 + 9 * k, 0, Math.PI * 2);
       c.fill();
     }
-    c.fillStyle = f.hit ? '#caa24c' : '#ece6d6';
+    c.fillStyle = f.hit ? '#7eb488' : '#f1e7d2';
     c.fillText(f.text, f.x, f.y - 14 - 18 * k);
     c.globalAlpha = 1;
   }
@@ -1114,14 +1186,14 @@ function slDraw(now) {
 
   const a = SL.phase === 'pull' ? slAim(now) : null;
   if (a) { // where it can land, and three dots leaving the fork
-    c.fillStyle = 'rgba(236, 230, 214, .14)';
-    c.strokeStyle = 'rgba(236, 230, 214, .7)';
+    c.fillStyle = 'rgba(241, 231, 210, .14)';
+    c.strokeStyle = 'rgba(241, 231, 210, .7)';
     c.lineWidth = 1.5;
     c.beginPath();
     c.arc(a.at.x, a.at.y, SL.spread, 0, Math.PI * 2);
     c.fill();
     c.stroke();
-    c.fillStyle = '#ece6d6';
+    c.fillStyle = '#f1e7d2';
     for (let d = 14; d <= 34; d += 10) {
       c.globalAlpha = 0.9 - d / 50;
       c.beginPath();
@@ -1220,7 +1292,21 @@ const modal = layer('modal');
 
 const list = items => `<div class="list">${items.join('')}</div>`;
 const msg = text => `<p class="empty">${esc(text)}</p>`;
-const facts = rows => `<dl class="facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+// Form lines with dotted leaders: [label, value, class of the value].
+const facts = rows => `<dl class="facts">${rows.map(([k, v, cls = '']) => `<div><dt>${esc(k)}</dt><dd class="${cls}">${esc(v)}</dd></div>`).join('')}</dl>`;
+
+// The six stats as form fields. d: what just changed, shown as a flash with the number in the corner,
+// or rising out of the field (pop, on the main screen).
+function statGrid(d = {}, cls = '', pop = false) {
+  return `<div class="sgrid6 ${cls}">${STATS.map(([k, label]) => {
+    const v = P[k], max = k === 'health' ? hpMax() : 0, dv = d[k] || 0, good = k === 'heat' ? dv < 0 : dv > 0;
+    const warn = k === 'heat' ? v >= 50 : k === 'health' && v < max / 4;
+    const bar = k === 'soul' ? `--l:${v < 0 ? 50 + v / 2 : 50}%;--w:${Math.abs(v) / 2}%` : `--l:0%;--w:${max ? Math.min(100, (v / max) * 100) : v}%`; // soul fills out from the middle
+    const delta = dv ? `<em class="${pop ? 'pop ' : ''}${good ? 'c-up' : 'c-down'}">${signed(dv)}</em>` : '';
+    return `<div class="stat ${k}${warn ? ' warn' : ''}">${dv ? `<i class="flash ${good ? 'g' : 'r'}"></i>` : ''}<span class="lb">${label}</span>
+      <span class="vl"><b>${k === 'soul' && v > 0 ? '+' : ''}${num(v)}</b>${max ? `<small>/${max}</small>` : ''}${pop ? '' : delta}</span><span class="bar"><i style="${bar}"></i></span>${pop ? delta : ''}</div>`;
+  }).join('')}</div>`;
+}
 const SHEETS = {
   activities() {
     return ['Activities', msg('Nothing to do here yet.')];
@@ -1234,50 +1320,68 @@ const SHEETS = {
     if (P.age < 16) return ['Crime', msg('Too young for this life. For now.')];
     return ['Crime', `<div class="list"><button class="item seek" data-sheet="families"${P.done.seek ? ' disabled' : ''}><span class="nm">Seek Out a Family</span><span class="ds">Try to get in with one of the four families.</span>${P.done.seek ? '<span class="mt">Tried this year</span>' : ''}</button></div>`];
   },
-  life() {
-    const rows = [
-      ['Born', `${P.born} in ${P.district}`], ...(P.fam ? [['Family', `${P.fam.name} · ${FAM_RANKS[P.fam.rank]}`]] : []),
-    ];
-    return ['Profile', facts(rows) +
+  life() { // the folder's cover, full screen
+    const f = P.fam, rows = [['Born', `${P.born} · ${P.district}`], ['Age', P.age, 'num'], ['Family', f ? f.name : 'None', f ? '' : 'none'],
+      ...(f ? [['Rank', FAM_RANKS[f.rank]]] : []), ['Cash', cash(P.money), `num${P.money > 0 ? ' c-up' : ''}`]];
+    return ['Profile', `<div class="cover-scr" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div class="tabrow"><div class="tab"><span>${esc(P.last)}, ${esc(P.first)}</span></div><button class="ghost" data-close>Close</button></div>
+      <div class="cover"><span class="clip" aria-hidden="true"></span><div class="cover-in">
+      <div class="head"><div><p class="kicker">Personal file · ${CITY}</p><h2 class="name" id="sheet-title">${esc(P.first)} ${esc(P.last)}</h2></div>${f ? seal(f.name, true, 'xl') : ''}</div>
+      <hr class="dash">${facts(rows)}<h3 class="rule-h">Record</h3>${statGrid({}, 'big')}<h3 class="rule-h">Test rooms</h3>` +
       `<div class="list"><button class="item seek" data-do="slingTest"><span class="nm">Slingshot Test Room</span><span class="ds">Try the new slingshot minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="fightTest"><span class="nm">Fight Test Room</span><span class="ds">Try the new fight rules. Nothing here affects your life.</span></button><button class="item seek" data-do="memoryTest"><span class="nm">Memory Test Room</span><span class="ds">Try the new collecting minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="safeTest"><span class="nm">Safe Test Room</span><span class="ds">Try the new safe-cracking minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="sneakTest"><span class="nm">Sneak Test Room</span><span class="ds">Try the new sneaking minigame. Nothing here affects your life.</span></button></div><div class="list" id="restart"><button class="item danger" data-do="askRestart"><span class="nm">Start a New Life</span><span class="ds">This life and its save end for good.</span></button></div>` +
-      `<p class="ver">Mafiozo 0.33</p>`];
+      `<p class="ver">Mafiozo 0.34</p></div></div></div>`];
   },
 };
 
 function openSheet(kind) {
   const [title, body] = SHEETS[kind]();
-  sheet.innerHTML = `<div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="sheet-title"><header><h2 id="sheet-title">${title}</h2><button class="close" data-close>Close</button></header>${body}</div>`;
+  sheet.className = `overlay sheet${kind === 'life' ? ' full' : ''}`;
+  sheet.innerHTML = kind === 'life' ? body
+    : `<div class="nsheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title"><header><h2 id="sheet-title">${title}</h2><button class="ghost" data-close>Close</button></header>${body}</div>`;
   sheet.hidden = false;
 }
 
 function closeSheet() { sheet.hidden = true; }
 
-function showModal(html) {
+// Closing a menu by hand: a year's event that waited behind it opens now.
+function dismissSheet() {
+  closeSheet();
+  if (P?.alive && P.pending.length && modal.hidden) nextEvent();
+}
+
+// cls: '' for the event sheet over the dossier, 'mgo' for a minigame that fills the screen.
+function showModal(html, cls = '') {
+  modal.className = `overlay modal${cls ? ` ${cls}` : ''}`;
   modal.innerHTML = html;
   modal.hidden = false;
-  modal.querySelector('button')?.focus();
+  modal.querySelector('button')?.focus({ preventScroll: true });
 }
 
 function hideModal() { modal.hidden = true; }
 
-function render() {
+// The dossier. opt.fresh: a new year (the age and year flip in, the year's heading types itself);
+// opt.moved: stat changes to flash.
+function render(opt = {}) {
   if (!P) return renderStart();
   if (!P.alive) return renderDeath();
-  const log = P.log.map(y => `<section class="yr"><h3>${y.age ? `Age ${y.age}` : 'Born'} · ${P.born + y.age}</h3>${y.items
-    .map(it => `<p class="${it.tone}">${esc(it.text)}${it.fx ? `<small>${esc(it.fx)}</small>` : ''}</p>`).join('')}</section>`).join('');
-  const bars = STATS.map(([k, label]) => {
-    const v = P[k], warn = k === 'heat' ? v >= 50 : k === 'health' && v < hpMax() / 4;
-    if (k === 'soul') return `<div class="stat soul${v < 0 ? ' neg' : ''}"><b>${v > 0 ? '+' : ''}${v}</b><span>${label}</span><i style="--l:${v < 0 ? 50 + v / 2 : 50}%;--w:${Math.abs(v) / 2}%"></i></div>`; // fills out from the middle
-    return `<div class="stat ${k}${warn ? ' warn' : ''}"><b>${v}</b><span>${label}</span><i style="--v:${k === 'health' ? Math.min(100, (v / hpMax()) * 100) : v}%"></i></div>`;
+  const n = P.log.length, flip = v => (opt.fresh ? `<span class="flip">${v}</span>` : v);
+  const log = P.log.map((y, i) => {
+    const dist = n - 1 - i, items = y.items.map(it => `<div class="it"><p>${esc(it.text)}</p>${it.tone || it.fx
+      ? `<div class="meta">${stamp(it.tone)}${it.fx ? chips(it.fx) : ''}</div>` : ''}</div>`).join('');
+    return `<section class="yr${dist ? '' : ' cur'}"${dist ? ` style="opacity:${[1, 0.84, 0.7, 0.6][Math.min(3, dist)]}"` : ''}>${dist ? '' : '<span class="clip" aria-hidden="true"></span>'}
+      <h3><span>${y.age ? `Age ${y.age}` : 'Born'} · ${P.born + y.age}</span></h3>${items}</section>`;
   }).join('');
   app.innerHTML = `
     <header class="top">
-      <div class="mug" aria-hidden="true">${esc(P.first[0] + P.last[0])}</div>
-      <div class="who"><h1>${esc(P.first)} ${esc(P.last)}</h1><p>${P.fam ? `${rank(P)} · ` : ''}Age ${P.age}</p></div>
-      <div class="cash"><small>Cash</small><b>${cash(P.money)}</b></div>
+      <div class="tabrow"><div class="tab"><span>${esc(P.last)}, ${esc(P.first)}</span></div>${P.fam ? `<div class="famid"><span>${esc(P.fam.name)}<small>${FAM_RANKS[P.fam.rank]}</small></span>${seal(P.fam.name, true)}</div>` : ''}</div>
+      <div class="folder">
+        <div class="fld age"><small>Age</small><b class="num">${flip(P.age)}</b></div>
+        <div class="fld year"><small>Year</small><b class="num">${flip(P.born + P.age)}</b></div>
+        <div class="fld cash"><small>Cash</small><b class="num">${cash(P.money)}</b></div>
+      </div>
     </header>
     <main class="log" id="log">${log}</main>
-    <section class="stats" aria-label="Stats">${bars}</section>
+    <section class="stats" aria-label="Stats">${statGrid(opt.moved, '', true)}</section>
     <nav class="nav">
       <button data-sheet="activities">Activities</button>
       <button data-sheet="crime">Crime</button>
@@ -1286,23 +1390,42 @@ function render() {
     </nav>`;
   const el = $('#log');
   el.scrollTop = el.scrollHeight;
+  if (opt.fresh && !matchMedia('(prefers-reduced-motion: reduce)').matches) typeIn(el.querySelector('.yr.cur h3 > span'));
+}
+
+// Types a heading out letter by letter, with a caret.
+function typeIn(el) {
+  const text = el.textContent;
+  let i = 0;
+  const step = () => {
+    if (!el.isConnected) return;
+    i++;
+    el.innerHTML = esc(text.slice(0, i)) + (i < text.length ? '<i class="caret"></i>' : '');
+    if (i < text.length) setTimeout(step, 26);
+  };
+  el.innerHTML = '<i class="caret"></i>';
+  setTimeout(step, 26);
 }
 
 function renderStart() {
   app.innerHTML = `
     <section class="start">
-      <p class="eyebrow">${CITY}</p>
-      <h1 class="logo">Mafiozo</h1>
-      <p class="tag">Born with nothing. Leave a name the whole city whispers.</p>
-      <form id="newlife" autocomplete="off">
-        <div class="field"><label for="first">First name</label><input id="first" maxlength="16"></div>
-        <div class="field"><label for="last">Last name</label><input id="last" maxlength="16"></div>
-        <fieldset class="gender"><legend>Gender</legend>
-          <label><input type="radio" name="gender" value="M" id="g-m"><span>Male</span></label>
-          <label><input type="radio" name="gender" value="F" id="g-f"><span>Female</span></label>
-        </fieldset>
-        <div class="row"><button type="button" class="ghost" data-do="randomize">Randomize</button><button type="submit" class="primary">Begin Life</button></div>
-      </form>
+      <div class="tabrow"><div class="tab"><span>New file</span></div></div>
+      <div class="cover"><span class="clip" aria-hidden="true"></span><div class="cover-in">
+        <p class="kicker">${CITY}</p>
+        <h1 class="logo">Mafiozo</h1>
+        <p class="tag">Born with nothing. Leave a name the whole city whispers.</p>
+        <hr class="dash">
+        <form id="newlife" autocomplete="off">
+          <div class="field"><label for="first">First name</label><input id="first" maxlength="16"></div>
+          <div class="field"><label for="last">Last name</label><input id="last" maxlength="16"></div>
+          <fieldset class="gender"><legend>Gender</legend>
+            <label><input type="radio" name="gender" value="M" id="g-m"><span>Male</span></label>
+            <label><input type="radio" name="gender" value="F" id="g-f"><span>Female</span></label>
+          </fieldset>
+          <div class="row"><button type="button" class="ghost" data-do="randomize">Randomize</button><button type="submit" class="stamp-btn">Begin Life</button></div>
+        </form>
+      </div></div>
     </section>`;
   randomize();
 }
@@ -1314,14 +1437,30 @@ function randomize() {
   $(`#g-${g.toLowerCase()}`).checked = true;
 }
 
+// Death: the certificate on manila paper, stamped DECEASED over the text.
 function renderDeath() {
+  const field = (label, v) => `<div class="cf"><small>${label}</small><b>${esc(v)}</b></div>`;
+  const caseNo = `${P.born + P.age}-${String(((P.born * 31 + P.age) * 7919 + (P.first + P.last).length * 104729) % 9000 + 1000)}`;
+  const finals = STATS.map(([k, label]) => {
+    const v = P[k], warn = k === 'heat' ? v >= 50 : k === 'health' && v < hpMax() / 4;
+    return `<div><span>${label}</span><b${warn ? ' class="warn"' : ''}>${k === 'soul' && v > 0 ? '+' : ''}${num(v)}</b></div>`;
+  }).join('');
   app.innerHTML = `
     <section class="dead">
-      <p class="stamp">Case Closed</p>
-      <h1 class="logo small">${esc(P.first)} ${esc(P.last)}</h1>
-      <p class="tag">${P.born}–${P.born + P.age}. Died at ${P.age}. ${esc(P.cause)}.</p>
-      ${facts([...(P.fam ? [['Rank', rank(P)]] : []), ['Cash left behind', cash(P.money)], ['Most cash ever', cash(P.tally.peak)]])}
-      <button class="primary big" data-do="restart">Start a New Life</button>
+      <div class="cert-wrap"><article class="cert" aria-label="Certificate of death">
+        <i class="hole a"></i><i class="hole b"></i><span class="pclip" aria-hidden="true"></span>
+        <div class="cert-top"><span>Form VC-9</span><span>Case No. ${caseNo}</span></div>
+        <div class="cert-title"><small>City of Velmora</small><b>Certificate of Death</b></div>
+        <div class="cf-row">${field('Name', `${P.first} ${P.last}`)}${field('Age', P.age)}</div>
+        <div class="cf-row two">${field('Born', `${P.born} · ${P.district}`)}${field('Died', P.born + P.age)}</div>
+        ${field('Cause of death', P.cause)}
+        ${field('Family', P.fam ? rank(P) : 'None')}
+        <div class="cf-row two">${field('Cash left behind', cash(P.money))}${field('Most cash ever', cash(P.tally.peak))}</div>
+        <h3 class="rule-h">Final stats</h3>
+        <div class="cstats">${finals}</div>
+        <div class="cstamp" aria-hidden="true"><span class="deceased">Deceased</span></div>
+      </article></div>
+      <button class="newlife" data-do="restart">New Life</button>
     </section>`;
 }
 
@@ -1341,7 +1480,7 @@ const DO = {
   },
   restart() {
     P = null;
-    F = S = V = M = SL = null; // a minigame left running stops with the life
+    F = S = V = M = SL = EV = null; // a minigame left running stops with the life
     try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* nothing saved */ }
     closeSheet();
     hideModal();
@@ -1350,7 +1489,7 @@ const DO = {
 };
 
 document.addEventListener('click', e => {
-  if (e.target === sheet) return closeSheet();
+  if (e.target === sheet) return dismissSheet();
   if (e.target === modal) { if (modal.querySelector('[data-do=next]')) DO.next(); return; } // tap outside a result to continue
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
@@ -1367,12 +1506,12 @@ document.addEventListener('click', e => {
   else if (d.sl) slCmd(d.sl);
   else if (d.ft) ftCmd(d.ft);
   else if ('choice' in d) choose(+d.choice);
-  else if ('close' in d) closeSheet();
+  else if ('close' in d) dismissSheet();
   else if (d.do) DO[d.do]();
 });
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !sheet.hidden) closeSheet();
+  if (e.key === 'Escape' && !sheet.hidden) dismissSheet();
   if (V && V.phase === 'enter') safeKey(/^\d$/.test(e.key) ? e.key : { Backspace: 'del', Enter: 'ok' }[e.key]); // typing on a keyboard
 });
 
