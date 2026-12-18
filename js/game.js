@@ -209,7 +209,7 @@ const evOf = (e, c) => ({ title: titleOf(e, c), kicker: `Age ${P.age} · Event`,
   fam: FAMILY_TESTS.includes(e.id) ? c.fam : COLLECT_NIGHT.includes(e.id) ? P.collect?.fam : null });
 
 function showEvent(e, c) {
-  EV = { ...evOf(e, c), text: e.text(P, c), hint: e.hint, choices: e.choices.map(ch => (typeof ch.label === 'function' ? ch.label(P, c) : ch.label)) };
+  EV = { ...evOf(e, c), text: typeof e.text === 'function' ? e.text(P, c) : e.text, hint: e.hint, choices: e.choices.map(ch => (typeof ch.label === 'function' ? ch.label(P, c) : ch.label)) };
   showModal(eventSheet(EV));
 }
 
@@ -1471,10 +1471,10 @@ function statGrid(d = {}, cls = '', pop = false) {
 }
 // ---------- moves: the Activities and Crime menus are built from MOVES (02, 13 section 3) ----------
 
-const TABS = { activities: [['school', 'School'], ['self', 'Self'], ['people', 'People'], ['money', 'Money']], crime: [['solo', 'Solo'], ['org', 'Organisation']] };
-const TAB_OF = { school: 'school', self: 'self', people: 'people', money: 'money', solo: 'solo', org: 'org' };
+const TABS = { activities: [['school', 'School'], ['self', 'Self'], ['people', 'People'], ['money', 'Money'], ['inside', 'Inside']], crime: [['solo', 'Solo'], ['org', 'Organisation'], ['plans', 'Plans']] };
+const TAB_OF = { school: 'school', self: 'self', people: 'people', money: 'money', solo: 'solo', org: 'org', inside: 'inside', plans: 'plans' };
 const MENU_MAX = 6;
-const bigSlots = () => tuned('bigSlots', 2) - (P.age >= 60 && standingNow(P) < 4 ? 1 : 0);
+const bigSlots = () => (P.state === 'prison' ? 1 : tuned('bigSlots', 2) - (P.age >= 60 && standingNow(P) < 4 ? 1 : 0));
 const priceOf = m => (typeof m.price === 'function' ? m.price(P) : m.price) || {};
 const moveTab = m => TAB_OF[m.tab || m.group] || 'self';
 const isPrisonMove = m => !!m.prison || /^p:|^serve$/.test(m.id);

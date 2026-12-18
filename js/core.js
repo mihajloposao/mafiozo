@@ -80,8 +80,9 @@ registerHook('bodyTick', () => {
 
 // Income and upkeep (06 1): living cost from 22; a shortfall becomes the 'broke' event instead of vanishing.
 registerHook('moneyTick', () => {
+  if (P.state === 'prison') return; // living cost suspended inside; stakes and wages run at half elsewhere
   const cost = P.age < 22 ? 0 : tuned('livingBase', 500) + tuned('livingPerStanding', 700) * standingNow(P) - (P.assets.flat ? 200 * standingNow(P) + 200 : 0);
-  const owed = Math.max(0, cost) + P.debt;
+  const owed = Math.max(0, cost) + (P.assets.lawyer ? 3000 : 0) + P.debt; // the lawyer's retainer
   if (!owed) return;
   if (P.money >= owed) { P.money -= owed; P.debt = 0; if (cost) note(`Rent, food and the usual: ${cash(owed)}.`, ''); return; }
   P.debt = owed - P.money;
