@@ -453,3 +453,27 @@ label, legend { font: 400 12px/1 var(--f-type); letter-spacing: .16em; text-tran
 @keyframes shake { 25% { transform: translateX(-6px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
 @keyframes grab { 50% { transform: scale(1.1); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---- wave 1: header strip, big-job pips, menu tabs, move items, beats, certificate additions ---- */
+.strip2 { display: flex; align-items: center; gap: var(--sp-4); padding: 8px 14px 0; font: 400 13px/1 var(--f-body); color: var(--cream-2); }
+.strip2 small, .pips small { display: block; margin-bottom: 4px; font: 400 10.5px/1 var(--f-type); letter-spacing: .16em; text-transform: uppercase; color: var(--cream-3); }
+.pips { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; }
+.pips > i { display: inline-block; }
+.pip { display: inline-block; width: 10px; height: 10px; margin-left: 5px; border: 1.5px solid var(--cream-2); border-radius: 50%; vertical-align: middle; }
+.pip.on { background: var(--cream); }
+.pip.off { opacity: .35; background: linear-gradient(45deg, transparent 45%, var(--cream-3) 45%, var(--cream-3) 55%, transparent 55%); }
+.tabs { display: flex; gap: 6px; overflow-x: auto; }
+.tabs button { flex: none; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule); border-radius: var(--r-1); background: transparent; color: var(--cream-2); font: 400 13px/1 var(--f-type); letter-spacing: .12em; text-transform: uppercase; }
+.tabs button.on { background: var(--folder); color: var(--cream); border-color: var(--cream-3); }
+.item.mv { position: relative; padding-right: 76px; min-height: 56px; }
+.item.mv .rt { position: absolute; top: 14px; right: 14px; display: flex; align-items: center; gap: 6px; font: 500 14px/1 var(--f-num); color: var(--cream-2); }
+.item .mt.red { color: var(--red); }
+.more { min-height: 44px; }
+.it.beat p { font-style: italic; color: var(--cream-2); }
+.cert .title { margin: 6px 0 2px; font: 400 26px/1.15 var(--f-type); letter-spacing: .03em; text-align: center; }
+.cert .remarks { margin: 6px 0 10px; font: italic 400 15px/1.4 var(--f-body); }
+.cert .recs { width: 100%; border-collapse: collapse; font: 400 13px/1.8 var(--f-body); }
+.cert .recs td:last-child { text-align: right; font-family: var(--f-num); }
+.cert .recs .new { margin-left: 6px; padding: 1px 4px; border: 1.5px solid currentColor; border-radius: 2px; font: 400 9px/1 var(--f-type); letter-spacing: .14em; text-transform: uppercase; color: var(--red); transform: rotate(-4deg); display: inline-block; }
+.cert .notyet, .cert .best { margin: 8px 0 0; font: 400 12.5px/1.5 var(--f-body); opacity: .8; }
+.dead .row2 { display: flex; gap: var(--sp-3); margin-top: var(--sp-3); }
