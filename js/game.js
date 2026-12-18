@@ -1,6 +1,7 @@
 // Mafiozo – engine and UI. Game content (crimes, events, names) lives in data.js.
 
-const SAVE_KEY = 'mafiozo.save.v1';
+const SAVE_KEY = 'mafiozo.save.v2';
+const SAVE_VERSION = 2; // bump with SAVE_KEY when the shape changes; the old key is left alone in storage
 const STATS = [['health', 'HP'], ['str', 'Strength'], ['smarts', 'Smarts'], ['respect', 'Respect'], ['heat', 'Heat'], ['soul', 'Soul']]; // soul runs -100 (evil) to +100 (good)
 const LABEL = Object.fromEntries(STATS);
 let P = null; // the life being played, saved after every change
@@ -94,11 +95,21 @@ function die(cause) {
 }
 
 function save() {
+  if (P) P.v = SAVE_VERSION;
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(P)); } catch (e) { /* storage blocked: play without saving */ }
 }
 
+// The one place a stored life is checked: returns a usable life, or null (a new life starts). Older versions are reset here;
+// when v3 comes, convert v2 in this function instead.
+function migrate(s) {
+  if (!s || typeof s !== 'object' || s.v !== SAVE_VERSION || typeof s.age !== 'number' || !Array.isArray(s.log) || !Array.isArray(s.pending)) return null;
+  if (s.str == null) s.str = 20;
+  if (s.soul == null) s.soul = 0;
+  return s;
+}
+
 function load() {
-  try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
+  try { return migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { return null; }
 }
 
 // ---------- families ----------
@@ -108,10 +119,15 @@ function joinFamily(name, text, fx = {}) {
   return ok(`${text} You are now an Associate of the ${name} family.`, { respect: 5, ...fx });
 }
 
+// An event may run only while its `when(p)` holds (events without one always may).
+const eventOk = e => !!e && (typeof e.when !== 'function' || !!e.when(P));
+
 // Starts a random test for that family right away.
 function seekFamily(name) {
   closeSheet();
-  const kind = pick(FAMILY_TESTS), e = EVENTS.find(x => x.id === kind);
+  const tests = FAMILY_TESTS.filter(k => eventOk(EVENTS.find(x => x.id === k)));
+  if (!tests.length) return render();
+  const kind = pick(tests), e = EVENTS.find(x => x.id === kind);
   P.pending.unshift({ id: e.id, c: makeCtx(e, { fam: name }) });
   save();
   nextEvent();
@@ -119,14 +135,22 @@ function seekFamily(name) {
 
 // ---------- years and events ----------
 
+// What Age +1 does after the age ticks, in this fixed order (00-core 3.4). A step is [name, run]; later waves insert theirs
+// at the right place (e.g. death check after 'open', 'money' and 'law' before 'challenge'). A step that kills the life ends the loop.
+const YEAR_STEPS = [
+  ['open', () => { P.age++; newYear(); }],
+  ['body', () => applyFx({ health: rnd(0, 5) })], // agreed: HP grows by itself 0-5 a year, up to the age cap; nothing else changes by itself
+  ['challenge', queueChallenge],
+];
+
 function ageUp() {
   if (!P.alive) return render();
   if (P.pending.length) return nextEvent();
-  P.age++;
-  newYear();
   const hp = P.health;
-  applyFx({ health: rnd(0, 5) }); // agreed: HP grows by itself 0-5 a year, up to the age cap; nothing else changes by itself
-  queueChallenge();
+  for (const [, run] of YEAR_STEPS) {
+    run();
+    if (!P.alive) break;
+  }
   save();
   render({ fresh: true, moved: { health: P.health - hp } }); // the new age flips in, the year's heading types itself
   const age = P.age;
@@ -136,7 +160,7 @@ function ageUp() {
 // The yearly challenge: first a minigame that fits the age (never the same one twice in a row when there is a
 // choice), then one of its stories, so every minigame comes up equally often however many stories it has.
 function queueChallenge() {
-  const fits = CHALLENGES.filter(c => P.age >= c.min && P.age <= c.max), games = [...new Set(fits.map(c => c.game))];
+  const fits = CHALLENGES.filter(c => P.age >= c.min && P.age <= c.max && eventOk(EVENTS.find(x => x.id === c.id))), games = [...new Set(fits.map(c => c.game))];
   const fresh = games.filter(g => g !== P.lastGame), game = pick(fresh.length ? fresh : games);
   if (!game) return;
   P.lastGame = game;
@@ -159,7 +183,7 @@ function nextEvent() {
   while (P.pending.length) {
     const { id, c } = P.pending[0];
     const e = EVENTS.find(x => x.id === id);
-    if (!e) { P.pending.shift(); continue; }
+    if (!eventOk(e)) { P.pending.shift(); continue; } // gone from the game, or its when(p) no longer holds
     if (e.auto) { P.pending.shift(); EV = evOf(e, c); return resolve(e.auto(P, c), EV.title); }
     return showEvent(e, c);
   }
@@ -181,6 +205,8 @@ function choose(i) {
   const { id, c } = P.pending.shift();
   const e = EVENTS.find(x => x.id === id);
   if (EV) EV.chosen = EV.choices?.[i];
+  P.live = { id, c, i }; // a minigame may start: saved so a reload mid-game ends it instead of losing it (see settleLive)
+  save();
   play(e.choices[i].run(P, c), titleOf(e, c));
 }
 
@@ -188,6 +214,7 @@ function choose(i) {
 const play = (r, title) => (r.fight ? startFight(r, title) : r.sneak ? startSneak(r.sneak, title) : r.safe ? startSafe(r.safe, title) : r.memory ? startMemory(r.memory, title) : r.sling ? startSling(r.sling, title) : resolve(r, title));
 
 function resolve(r, title) {
+  if (P) P.live = null;
   const was = Object.fromEntries(STATS.map(([k]) => [k, P[k]])), tone = r.tone || 'meh';
   const fx = applyFx(r.fx);
   note(r.text, tone, fx);
@@ -459,7 +486,7 @@ let S = null; // the sneak in progress (not saved)
 // 'back' (start at R), 'shift' (one guard fewer, limited moves). With `end`, the result goes back into the life.
 function startSneak(job, title) {
   const room = job.room, entry = job.entry || 'front', door = entry === 'back' ? 'R' : 'S';
-  const tiles = room.map.map(r => r.split('').map(t => ('SR'.includes(t) && t !== door ? '#' : t)));
+  const tiles = room.map.map(r => r.split('').map(t => ('SR'.includes(t) && t !== door ? '#' : t === '$' && !room.bonus ? '.' : t))); // no bonus defined: a '$' is plain floor
   const y = tiles.findIndex(r => r.includes(door)), x = tiles[y].indexOf(door);
   const guards = room.guards.filter((g, i) => !(entry === 'shift' && i === room.shiftOff))
     .map(g => ({ face: g.turns ? g.turns[0] : 'down', k: 0, wait: 0, path: [], looks: [], ...g }));
@@ -693,7 +720,7 @@ function renderSneak() {
     const ko = S.guards.find(o => o.down && o.x === x && o.y === y);
     const cls = ['#B'.includes(t) && 'block', a && 'seen', next[key] && 'next', // walls and desks: one filled block
       !S.over && (S.aiming ? d <= 3 && clearAt(x, y) && 'aim' : d === 1 && walkable(x, y) && 'near')].filter(Boolean).join(' ');
-    const icon = { '*': S.room.target, $: S.room.bonus.icon, S: '🚪', R: '🚪' }[t];
+    const icon = { '*': S.room.target, $: S.room.bonus?.icon, S: '🚪', R: '🚪' }[t];
     let inner = icon ? `<span class="e">${icon}</span>` : ko ? `<span class="e ko">${ko.icon || GUARD_ICON.cop}</span>` : '';
     if (x === S.x && y === S.y) inner = '<span class="e">🥷</span>';
     else if (g) {
@@ -1636,13 +1663,27 @@ document.addEventListener('submit', e => {
   newLife($('#first').value.trim() || 'Johnny', $('#last').value.trim() || 'Nobody', e.target.gender.value || 'M');
 });
 
+// A page reload during a minigame: the closures are gone, so rebuild the choice and end the game as a quit
+// (fight: flee, sneak/safe/memory: 'quit', slingshot: a miss) and put the result into the life.
+function settleLive() {
+  const { id, c, i } = P.live;
+  P.live = null;
+  const e = EVENTS.find(x => x.id === id), ch = e && e.choices && e.choices[i];
+  if (!ch) return;
+  const r = ch.run(P, c) || {};
+  const out = r.fight ? (r.flee ? r.flee({ ...r, foe: r.fight, taken: 0, youMax: 1 }) : meh('You ran. Your pride did not make it.', { respect: -2 }))
+    : r.sneak ? r.sneak.end?.('quit', false) : r.safe ? r.safe.end?.('quit', 0) : r.memory ? r.memory.end?.('quit', 0)
+    : r.sling ? r.sling.end?.('bad', 0) : r;
+  EV = null;
+  if (out) resolve(out, titleOf(e, c));
+}
+
 // Boot. In the Claude app viewer, keep the life across live updates of the page.
 function start(data) {
-  P = (data && data.P) || load();
-  if (P && P.str == null) P.str = 20; // saves from before strength existed
-  if (P && P.soul == null) P.soul = 0; // ...and before soul
+  P = migrate(data && data.P) || load();
+  if (P && P.alive && P.live) settleLive();
   render();
-  if (P && P.alive) nextEvent();
+  if (P && P.alive && modal.hidden) nextEvent();
 }
 window.claude?.hot?.snapshot?.(() => ({ P }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(start);
