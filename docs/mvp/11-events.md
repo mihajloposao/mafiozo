@@ -19,8 +19,8 @@ Format: id (ages, minigame) - setup - choices - outcomes. `{n}` a pupil (role pe
 |---|---|---|---|---|
 | `yard` (existing) | 5-12 | pupil (bully first) | as built; the foe is now the pupil's own stats | as built; `ex.op` bully -10 on win, +5 on loss |
 | `lunch-tax` | 6-12 | bully | "{n} holds out a hand at the gate. 'Tax.' Pay / Fight / Outsmart ('The teacher counts the lunches.')" | pay: `money -$3` (or lunch), `respect -2`, op bully +5; fight: `brawl` kid; outsmart: smarts check, success `respect +3`, fail fight |
-| `new-kid` | 7-12 | bully + new pupil | "A new kid is being tipped into the bin by {n} and a friend. Step in / Watch / Fetch {t}" | step in: fight (2 on 1 for HP half), win `soul +4, respect +4`, the new kid becomes a pupil with op +30; watch: `soul -3`; fetch: `respect -2, soul +1`, the teacher stops it |
-| `rope-swing` | 8-13 | hothead | "{n} dares you to fight on the rope swing over the river. No grown-ups, only an audience." Fight / Decline ('Go swing alone.') | fight on a damaged-grip rule: HP loss x1.3; win `respect +6`; decline `respect -3`, `smarts +1` |
+| `new-kid` | 7-12 | bully + new pupil | "A new kid is being tipped into the bin by {n} and a friend. Step in / Watch / Fetch {t}" | step in: `brawl` vs a stronger foe (`hp` x1.5, no new rule), win `soul +4, respect +4`, the new kid becomes a pupil with op +30; watch: `soul -3`; fetch: `respect -2, soul +1`, the teacher stops it |
+| `rope-swing` | 8-13 | hothead | "{n} dares you to fight on the rope swing over the river. No grown-ups, only an audience." Fight / Decline ('Go swing alone.') | plain `brawl` (the pupil's own stats); win `respect +6`; decline `respect -3`, `smarts +1` |
 | `first-gloves` | 12-17 | Volkov boxer | "The Iron Bear lets teenagers spar on Thursday. The coach pushes a pair of gloves at you." Spar / Run errands (clean the ring) | spar `brawl` vs `SPARRING` Easy; any result `str +2`; win `respect +3` and a Volkov rumor (eye +5); errands `money +$20`, `str +1` |
 | `corner-boys` | 14-17 | hothead + family associate | "Four boys on the corner of {street} want a toll to pass. A man in a leather coat watches from a doorway. Pay / Fight the leader / Walk through" | fight: win `respect +6`, the man's op +15 and a family `eye +8`; lose `health -rnd(5,12)`; pay `money -$20, respect -4`; walk through: smarts check (50) |
 | `hall-fight` | 13-17 | rival pupil | "{n} told the whole hall what you did. Name it a lie or settle it behind the gym." Deny / Fight / Prank back | fight uses `yardFight`-style add; a school weight-2 entry if seen (30%); deny: smarts check |
@@ -85,7 +85,7 @@ Mechanics: a 2-3 choice event; the soul change is fixed and visible after; the s
 | `mothers-purse` | 10-16 | "Your mother's purse has $40 inside and your mother has turned her back." | take (`soul -3`, `money +$40`), leave, put $20 of yours in (`soul +3`) |
 | `funeral-flowers` | 12-17 | "A funeral at St. Aurelio. The flowers are too many for one grave." | take one bouquet to sell (`soul -4`, `money +$10`), carry them to another grave (`soul +3`), stay |
 | `exam-whisper` | 13-17 | "{n} fails unless the answer is whispered. {t} is looking at the window on purpose." | whisper (`soul +1`, weight-1 entry 20%), ignore (`soul 0`) |
-| `snitch-offer` | 14-17 | "A plainclothes man at the bus stop asks about a boy who got in a fight. Free sweets for the answer." | tell (`soul -3`, `respect -4`, flag `rat` begins: `ex.deed ratted` size 1), lie (`respect +2`), say nothing |
+| `snitch-offer` | 14-17 | "A plainclothes man at the bus stop asks about a boy who got in a fight. Free sweets for the answer." | tell (`soul -3`, `respect -4`; a rumour only, NO `rat` flag at this age: the teen's choice costs opinion, not a family hit), lie (`respect +2`), say nothing |
 
 Sample outcome lines: lost-dog return: "The owner cried so hard the dog looked embarrassed. You got $5 and a handshake that lasted too long." Keep: "The dog lived in the stairwell. So did the landlord's opinion of you." Found-wallet keep: "You spent the money on things that did not feel like yours, which they were not."
 
@@ -94,7 +94,7 @@ Each offer is one sheet with 2-3 choices; outcomes give fx and `ex`.
 | Id | Opening text | Choices -> outcomes |
 |---|---|---|
 | `notice-ring` | "The Volkov lieutenant from the Iron Bear watched you in that fight. 'You hit like a man with a debt. Come Friday.'" | Come Friday -> the `ring` test event, champion fight option; Not interested -> `eye` -5; Ask what it pays -> `money` +$100 advance then ring |
-| `notice-score` | "{boss} of the {fam} is sitting in your corner of the diner, which is not an accident. 'Word is you cleaned out {place}. Come work for people who say thank you.'" | Join as Associate (no test, `trust 0`, respect +5); Decline (eye -3, anger 0); Ask for money instead (`money +$500`, eye +8) |
+| `notice-score` | "{boss} of the {fam} is sitting in your corner of the diner, which is not an accident. 'Word is you cleaned out {place}. Come work for people who say thank you.'" | Join as Associate (no test, `trust 20`, respect +5); Decline (eye -3, anger 0); Ask for money instead (`money +$500`, eye +8) |
 | `protection-call` | "{o} of {place} puts coffee in front of you and an envelope under it. 'The {fam} say they protect me. They also say the price went up.'" | Take the job (racket: 05, `soul -2`); Refuse (`soul +2`); Tell the {fam} (`eye +6`, owner op -20) |
 | `visit-from-protector` | "A capo from the {fam} looks at the broken lock of {place} and then at you. 'This was ours.'" | Pay $tier*X (anger -15); Return the take (all money back, anger -25); Fight (`brawl`, anger +20); Run (respect -4) |
 | `old-friend` | "{n}, who sat behind you at {school}, is now {role}. 'You remember me? Of course not. I have a favor.'" | Help (op +25, the favor is a move: 02), Refuse (op -15), Ask for a favor back (check) |
@@ -153,7 +153,7 @@ Rule: an echo fires only if a stored person or deed matches; each echo is `once`
 | `kid-from-yard` | a pupil now `capo`/`cop` | "The kid from the yard fight is the new captain at Southside. 'You were taller then.'" |
 
 ## 7. Health scares and endings (00-core 7)
-- `scare-1` (dieAt-4): "A pain in the chest, or a very rude pastry." Choices: Checkup now ($80, +0.3 dieAt) / Push on / Put affairs in order (fate +0.5 once).
+- `scare-1` (dieAt-4): "A pain in the chest, or a very rude pastry." Choices: Checkup now (the `checkup` move at its `TUNE.price.checkup`, +0.3 dieAt) / Push on / Put affairs in order (fate +0.5 once).
 - `scare-2` (dieAt-2): "The doctor says words you will not look up." / `scare-3` (dieAt-1): "You write letters to people who will not answer."
 - Natural causes (`NATURAL_CAUSES`, 10 lines): Certificate causes (no pronouns): "Heart gave out during a card game. Held a pair of aces.", "Passed in bed. Nobody was surprised, least of all the doctor.", "Choked on an olive at a wedding. The olive was the one thing nobody saw coming.", "Pneumonia, in a cheap apartment, with a good cigar.", "A stroke at the barber's, mid-sentence.", "Peacefully, in the garden, over the last of the tomatoes.", prison variant: "Died in Saltmarsh Penitentiary, in the library, of a book that was overdue."
 - Obituary lines (08, for dead named people the player met): "{n}, {role}, dead at {age}. {cause}. Seven mourners and one informant." / "{n} was found in the harbor. The harbor offered no comment."
@@ -171,3 +171,73 @@ Each event is data: `id`, `when`, `weight`, `cooldown`, `cast`, `text` with plac
 
 Depends on: 00-core (event shape, ex, check), 07-city (places named), 08-people (npc, cast, op), 09-school (entries, pupils), 10-world (offer triggers), 12-minigames (games and grades), 02/03/04/05 (moves and jobs named in outcomes).
 Open questions: none blocking. Count check: 30 challenges, 14 moral, 19 offers, 22 adult, 8 echoes.
+
+## 10. Authored beats for W-A's systems (new in revision)
+Texts only; rules, numbers and choices belong to the file named in the first column. NPC lines carry no pronouns.
+
+### 10.1 Chapters and the Crossroads (K-1 B1, M3, M9)
+| Id | When | Content |
+|---|---|---|
+| `chapter-12` | end of age 12, a recap sheet (no choices, one tap) | "Twelve. The yard knows your name, or knows to be careful with it." Then one line chosen by the player's highest of str / smarts / respect / lowest soul: strong "Your fists got a reputation before you did." clever "You can count to a hundred and lie to two." known "Half the block says hello; the other half crosses the street." cruel (soul <= -20) "Nobody in the class lends you anything. They also never ask for it back." kind (soul >= 20) "People tell you things, which is how rumors start." Ends on a rumor (the home turf family, 07). |
+| `chapter-17` | end of age 17 | Same pattern, plus "Next year the city stops forgiving you for being young." |
+| `crossroads-1`, `-2`, `-3` | three world offers with `when` age 17-19 (one per door, any order, at most one a year; each refusable with "Not for me", which only delays the next door by a year) | Door texts as street talk, no requirements shown (owner): (1) "The bakery on Crown Hill is hiring quiet men." (2) "A fence on the Strip pays cash and forgets faces." (3) "Nobody owns the Narrows yet. Two kids you know are asking who should." Accepting a door sets `P.nudge` (13) at one concrete first move: (1) `seek` (a family rumor is revealed by name), (2) `pickpocket` or the pawn fence (first success pays $150, K-1 m2), (3) `extort` a Narrows shop, or `recruit` if two pupils have `op >= 25`. Nothing is locked by choosing. If no door was taken by 24 and `P.dir === 'none'`, `crossroads-again` offers the same three lines once more as one sheet. |
+| `teen-chapter-13`, `-15` | 13 and 15 | 13: "first rumor you act on": the nearest family's name is dropped in a story you can answer (take the hint or ignore); 15: the `hs-entry` decision (09) or "The street" line. |
+
+### 10.2 The law (03)
+| Id | Trigger | Opening text sample |
+|---|---|---|
+| `knock` | Watched, 3-year cooldown | "A man in a gray coat introduces himself as Detective {n}. Then he asks about your Tuesdays." Choices: charm / shut the door / bribe. |
+| `stopped` | Hunted | "A patrol car boxes you in. The officer is polite, which is how it begins." |
+| `raid` -> `arrest` | Hunted roll | "Hands against the wall. The wall has a long memory." |
+| `trial` | step >= 3 | "The judge reads your file out loud. It takes the whole morning and part of lunch." |
+| `manhunt` | Wanted | "Your face is on the evening news, beside the weather. The weather looks better." |
+| `informant` | `rat` chance | "Someone told. The only question is who, and the only answer is a list." |
+| `audit` | wealth check | "An inspector asks how a person with no job owns a car with its own name." |
+| `release` | end of sentence | "Out. The sun is still there. So is the file." |
+| Prison year events (pick one per year): `cellmate` "Your cellmate, {n}, has a theory about everything and a lawyer for none of it." (first prison year is a full named sheet), `yard-threat` "The yard has a rule. The rule is {n}.", `guard-offer` "A guard sells peace by the month.", `visitor` "A visitor brings a cake with a file in it. The cake is for the guard.", `family-message` "A note from {boss}: 'Hold on.' Four words that cost a family a lawyer.", `parole-board` "Three people with clipboards decide how sorry you are." |
+
+### 10.3 Family life (04)
+Wrappers for the yearly `fjob` (K-1 B2c): each test has 3+ story versions with a named person and a twist, using the same minigame variants. Samples (placeholders: {cap} a capo, {n} a person from 08, {place}):
+| Game | Wrapper | Twist |
+|---|---|---|
+| ring | "{cap} needs a debt settled in the cold-storage ring. The debtor is {n}, who coached your first cousin." | win and {n} thanks you; lose and {n} sends flowers |
+| ring | "A visiting fighter from Odessa insults the Iron Bear's coffee. It is a matter of honor." | the foe is better than listed (tier +1) |
+| sneak | "A cop on the Southside takes envelopes from two families. Photograph the ledger." | a second target `$` is the other family's envelope (op shifts) |
+| sneak | "The Morettis' old Don left something in a rival's club. 'Bring it back or bring the club.'" | the room has the jeweler's ring as the bonus |
+| safe | "A notary on Rue Royale holds a will the family would prefer unread." | the safe also holds a love letter: read it? (soul +/-) |
+| safe | "A gallery safe, a forged Vermeer and a curator who whistles." | clock 3 s shorter |
+| collect | "Three names again. One is your old teacher, {t}." | `teacher` op decides the plea |
+| collect | "The notebook has a fourth name, crossed out. Nobody will say why." | pocketing it is a trust test |
+Other beats: `waiting` ("The old man is not dying fast enough."), `sitdown` ("The Don asks a question with an answer already in mind."), `council` ("Six chairs, one vote that matters."), `command` ("The family looks at you. For once nobody looks at the Don."), `promotion-ceremony` (per rank: Soldier "A pin of nothing, worn on nothing."; Capo "A thumb, a drop of wine, a name you will pay for."), `welcome-home` ("A bottle of something older than you and a job smaller than your sentence.").
+
+### 10.4 Power and falls (05)
+`warfront` ("The {fam} moved a truck into the Narrows. Three ways to answer.") with fronts Strike / Defend / Parley. `succession` ("The old men shake your hand. One does not look up.") and `coup` flavor in 05. Each fall has a warning beat (a rumor one year before), a reaction choice, and a closing line:
+| Fall | Warning beat | Closing line if it lands |
+|---|---|---|
+| Betrayal | "Someone was seen with a man in a raincoat. Nobody will say who." | "The informant's lawyer wore the same raincoat. Nobody was surprised." |
+| Coup | "The Underboss stopped coming to Sunday dinner." | "They gave you a quiet room and a long walk. You took the walk." |
+| Con | "A man named Quill has a sure thing, and an offer that expires tonight." | "Quill's office was a rented chair. The chair has been returned." |
+| Law | "The commissioner has a photograph of you on his wall, next to the fish." | "The indictment was twelve pages. The dessert was a different story." |
+| War lost | "Your places are burning. Strategically, say the old men." | "The map no longer has your color. The map did not ask." |
+A reaction that works leaves a line too ("Quill got the wrong idea and a dead plant.").
+The fall check in 05 writes the warning at once and the fall resolves next year (K-1 M4): this file supplies the texts only.
+
+### 10.5 Teen-sized versions
+`snitch-offer` and `hitman-contract` are scaled (see their rows): the teen's `snitch-offer` costs opinion and a rumor, not a `rat` flag. `hitman-contract` always shows the line "A name for a name." and offers a clean "Refuse" with no opinion loss, plus "Warn the target" as the third door.
+
+## 11. P-tags (content set for the MVP)
+| Group | P0 (ship) | P1 | P2 |
+|---|---|---|---|
+| Challenge stories (17) | yard, uncle, bet, windows, lunch-tax, new-kid, chess-grandpa, quiz, ball-fence, candy-heist, night-roof, grandma-tin, corner-boys, first-gloves, hall-fight, card-night, school-office | pigeons, rope-swing, rooftop-brawl, back-of-the-club, cargo-night, pawn-lockbox, back-ledger, fair-stall, bottle-yard | all Run stories (cross-country, tag-and-run, purse-snatcher, paper-round) move to P1 only if 12's Run is built, else P2 |
+| Moral (8 P0) | lost-dog, neighbour-bags, found-wallet, ball-window, copy-homework, friend-lifts, mothers-purse, bullied-friend | late-home, teacher-tears, charity-jar, funeral-flowers, exam-whisper, snitch-offer (scaled) | - |
+| Offers | per 10 section 9 (9 P0) | the rest | `wake-up` |
+| Adult stories (9 P0) | first-rent, wrong-wallet, cousin-trouble, bar-bystander, boss-birthday, press-man, rival-peace, old-rival-visits, grandchild-question | `crew-gossip`, `betrayal-hint` (need crew tasks and standing 4-5 content) and the other 11 | `rewrite-the-will`, `the-gift` |
+| Echoes | 7 (all but `first-victim`, which needs place closure/new shop, a P1 world event) | `first-victim` | - |
+| Year beats | 20 (5 kid, 5 teen, 5 adult, 5 world-driven) | the rest | - |
+| Health scares and natural causes | all | - | - |
+| 10.1 chapters/crossroads | all (they carry the pitch) | - | - |
+| 10.2 law events | arrest, trial, release, knock, raid, prison `cellmate` and one more | the others | - |
+| 10.3 wrappers | 1 per game per family set (4 total) | the rest | - |
+| 10.4 falls | warning + closing for Betrayal, Coup, Law | Con, War lost | - |
+Verdict rule for texts: a P0 story needs `when`, `weight`, `cooldown`, `cast`, text, choices and fx; `tools/sim.js` instantiates every P0 event with a fake `c` and fails on "undefined" or a leaked "{".
+Counts after cutting: P0 = 17 challenges, 8 moral, 9 offers, 9 adult, 7 echoes, 20 beats (50 stories plus beats). Everything else stays in this file as the P1/P2 backlog.

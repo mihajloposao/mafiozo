@@ -27,7 +27,7 @@ All UI is built with HTML strings (`render()`, `eventSheet()`, minigame `render*
 5. **Minigame screens** (`showModal(html, 'mgo')`, `mgHead`, a status strip of `sv()` values): fight, sneak, safe, memory, slingshot. Full-screen. KEEP.
 6. **Death** (`renderDeath`): "Certificate of Death" on manila paper, Form VC-9, case number, name, age, born, died, cause, family + rank, cash left, most cash ever (`P.tally.peak`), final stats, `DECEASED` stamp, `New Life`. KEEP the form; CHANGE: add verdict/title, records, "Remarks" line (13-ui, depends on 00-core scoring).
 
-Year loop today: `Age +1` (`DO.age` -> `ageUp`) -> if events are pending, show the next one; else `P.age++`, `newYear()` (new log block, `P.done = {}`), HP `+rnd(0,5)` capped by `hpMax()`, `queueChallenge()`, save, render with a flip animation, and after 520 ms `nextEvent()` if no sheet is open. From age 13 on `queueChallenge` finds no fitting challenge, so adult years are empty: the player can only press Age +1 or visit Crime.
+Year loop today: `Age +1` (`DO.age` -> `ageUp`) -> if events are pending, show the next one; else `P.age++`, `newYear()` (new log block, `P.done = {}`), HP `+rnd(0,5)` capped by `hpMax()`, `queueChallenge()`, save, render with a flip animation, and after 520 ms `nextEvent()` if no sheet is open. From age 13 on `queueChallenge` finds no fitting challenge and returns silently without queuing, so adult years are empty: the player can only press Age +1 or visit Crime. The MVP year-opening code REPLACES `queueChallenge` (it must always queue something, 00-core 3.2), it does not extend it.
 
 ## 3. The state `P` (saved as JSON under `mafiozo.save.v1`)
 | Field | Meaning |
@@ -134,3 +134,20 @@ Reusable pieces: `.tab/.tabrow` (file tab), `.folder .fld` header, `.yr` log sec
 
 Depends on: 00-core.md (spine, stats, stages), 14-build-plan.md (file split, save key).
 Open questions: none (this file only describes and proposes).
+
+## 14. Builder warnings (from K-2 review) and P-tags
+- **Crash to avoid**: `renderSneak` builds its glyph map eagerly with `S.room.bonus.icon` (game.js ~695). A room without `bonus` throws a TypeError. Every new room MUST carry a `bonus`, or the line must become `S.room.bonus?.icon` (two characters; P0 for 12's rooms).
+- **Seeded random**: `rnd/chance/pick` can be seeded, but minigame internals use `Math.random` directly (needle delay, sling noise, shuffles, `slLand`). A `?seed=` hook reproduces events and outcomes, not minigame animation. State this in tools/sim.js; sim forces minigame grades instead of playing them.
+- **Globals**: outcomes in `data.js` close over the global `P` and call game.js helpers at runtime. New files must only register data (`EVENTS.push`, `MOVES.x = ...`) and never read later files at load time.
+- `data.js` `LAST` contains `Moretti` and `Volkov`; 08 reserves those for family blood relatives: remove them from `LAST` (P0, one line).
+- A reload during a minigame: handled by 12 section 10 (`P.mg`).
+
+## 15. P-tags (what the MVP must do about each item here)
+| Item | Tag |
+|---|---|
+| Save v2, `P.v`, `migrate()`, hall key | P0 |
+| `when()` real, `queueChallenge` replaced by year opening | P0 |
+| Test rooms behind `#dev` | P0 |
+| Neutral data names (`RING_*` etc.) | P2 |
+| Smoke seed hook, sim.js, scenarios | P0 (seed + sim), P1 (scenarios) |
+| Split data.js into data-*.js | P0 (new content only; old file stays) |

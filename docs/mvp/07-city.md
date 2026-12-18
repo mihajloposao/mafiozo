@@ -1,6 +1,6 @@
 # 07 - Velmora City: districts, places, the map
 
-Summary: Velmora is a fixed map of 7 districts and 28 places, the same in every life; each life rolls who owns each place and who protects it (a family or nobody).
+Summary: Velmora is a fixed map of 7 districts and 31 places (26 playable places and 5 schools), the same in every life; each life rolls who owns each place and who protects it (a family or nobody).
 A place has a type, moves it offers (the moves themselves are priced in 02-moves), an owner (a living person, 08-people), a protector and a value tier 1-5. A family's territory is simply the set of places that pay it.
 The map screen is an overview only (menus still do the playing), but it is the player's picture of the rise: whose colour is on which block, and which blocks are yours.
 
@@ -24,7 +24,7 @@ Data shape in `data.js`:
 ```js
 const PLACES = [{ id, type, name, district, tier /*1-5 value*/, ownerRole, moves: [moveIds], tags: [] }, ...];
 ```
-State per life, stored in `P.city[id] = { owner: personId|null, prot: 'Moretti'|'Volkov'|'Delacroix'|'Castellano'|'police'|null, pays: bool, state: 'open'|'burned'|'closed' }` (the shape fixed by 00-core 9.5; "value" there is `tier`). `pays` is true when a family protects the place and takes its cut. `state` other than open is set by 10-world (fire, closure) and the place offers no moves while it is not open.
+State per life, stored in `P.city[id] = { owner: personId|null, prot: 'Moretti'|'Volkov'|'Delacroix'|'Castellano'|'police'|'player'|null, pays: bool, state: 'open'|'burned'|'closed' }` (the shape fixed by 00-core 9.5; "value" there is `tier`). `pays` is true when a family protects the place and takes its cut. `state` other than open is set by 10-world (fire, closure) and the place offers no moves while it is not open.
 Moves listed by id are defined in 02-moves.md (W-A); this file only says which place carries which kind. Where a move id is not yet in 02, the builders use the plain `type` and the name below as the key.
 
 | id | Type | Name | District | Tier | Owner role | Carries (kinds of moves) |
@@ -83,7 +83,7 @@ Opened from Profile ("City Plan" button; the four nav buttons stay as the owner 
 - Each tile: district name, a small seal letter of the dominant family (dashed unless the player knows it; gold if the player's own family or own crew), and a heat/watch icon for police attention (only once heat >= 25).
 - Tap a tile: a list of its places (name, type icon, owner name, protector seal, a lock icon if the player has no business there). Tap a place: a card with facts, rumor, and "what you can do here" as a plain list of the moves that are open (the moves themselves are run from the Activities/Crime menus, not here: tapping a place starts nothing, as agreed).
 - Knowledge: the player sees owner name and protector only for places they have visited, or heard about via a rumor, or are a family member (then all of that family's territory). Unknown owners read "Unknown". This adds the "street rumors" feel without hiding the game.
-- Your own places (05-power) get a gold ring; places you extort a silver ring.
+- Your own places (05-power, `prot: 'player'`) get a cream ring; places you extort a thin cream ring. No gold on places (owner: gold only for family membership and rank; a gold seal appears only on the player's own family or own-organization TITLE, not on map places).
 - Player marker: none (the whole city is equally near), but the district of birth is underlined.
 
 ## 6. Flavor text per district (used for rumors, `{district}` fills)
@@ -103,3 +103,18 @@ Opened from Profile ("City Plan" button; the four nav buttons stay as the owner 
 
 Depends on: 08-people (owner Persons), 02-moves (move ids), 03-law (precinct, prison, lawyer), 04-families (seats, territory), 05-power (owning places), 10-world (state changes).
 Open questions: whether the police precinct is accepted by the owner (proposed only in CLAUDE.md).
+
+## 8. P-tags and cuts
+Rule: a place is data, so all 31 stay in `PLACES` (P0), but moves attach only where 02 defines them.
+| Item | Tag |
+|---|---|
+| `DISTRICTS` (7), `PLACES` table, `P.city` state, `rollCity()` (owners, protectors), `prot: 'player'` | P0 |
+| Territory = paying places; family `power` from places | P0 |
+| `clinic` + `treat` | P0. `clinic_back` second office and report rule | P2 (data row kept, hidden) |
+| Precinct, prison, lawyer, church places | P0 (03 needs them); the church `confess` move P1 |
+| Map screen (City Plan) as a Profile page: district tiles, place list, knowledge rule | P1 (a plain list "Places you know" by district is the P0 fallback in Profile) |
+| Place states over time (fire, closure, new shop) | P1 (owner change only is P0) |
+| District flavor lines for rumors | P0 (7 strings) |
+Birth district decides the elementary school and the first rumor family: P0.
+The `fightnight` venues of 02 (`bar_quay`, `iron_bear`) exist as place ids above; `P.city[id].owner` is a person id (08).
+Depends on: 08, 02, 03, 04, 05, 10. Open questions: none.

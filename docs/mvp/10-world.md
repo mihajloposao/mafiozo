@@ -2,7 +2,7 @@
 
 Summary: once a year, after the player's own moves, the world takes its turn: people age and die, places change hands, the four families grow, quarrel and fight, the law's mood and the city's economy shift, and the log gets a year beat.
 The player's deeds push on all of it (counters per family and per place), and the world answers with offers that are consequences of those deeds, never a blind roll. This file gives the mechanisms and trigger tables; 11-events holds the texts.
-Built to stay cheap: about 100 named people and 28 places, one pass of under 20 ms.
+Built to stay cheap: about 100 named people and 31 places, one pass of under 20 ms.
 
 ## 1. State (`P.world`, save v2)
 ```js
@@ -11,7 +11,7 @@ P.world = {
   tension: { 'Moretti-Volkov': 0, ... },       // 6 pairs, keys sorted alphabetically, 0-10
   econ: 'normal', econLeft: 4,                 // 'boom' | 'normal' | 'bust', years until it may change
   climate: 'calm', climateLeft: 3,             // 'calm' | 'watchful' | 'crackdown' (read by 03-law)
-  deeds: [],                                    // the player's recent deeds, last 6 years (see 3)
+  deeds: [],                                    // world COUNTERS of the player's deeds, last 6 years; never stored on a person (see 3, 8)
   offers: { id: lastYear },                     // cooldowns
   news: [],                                     // last 12 headlines, for the log and rumors
 }
@@ -75,7 +75,7 @@ A world offer is an event queued as the year opening when its trigger holds. Eac
 | Id | Trigger (cause) | What the world proposes | Cooldown |
 |---|---|---|---|
 | `notice-ring` | `fightwon` public, respect >= 10, `eye` of Volkov >= 8 | a Volkov lieutenant: step into the ring for Associate (shortcut into the usual test with a champion fight option) | 4 |
-| `notice-score` | `bigscore` tier >= 2 by a player with no family | the family whose place or district it was invites the player to a conversation (join by chance: Associate with trust 0, no test; or a fee) | 3 |
+| `notice-score` | `bigscore` tier >= 2 by a player with no family | the family whose place or district it was invites the player to a conversation (join by chance: Associate with trust 20, no test; or a fee) | 3 |
 | `protection-call` | player stands in a family or has respect >= 25 solo, and a shop owner in the player's district is unprotected | the shopkeeper asks for protection (start racket: 05; yearly income) | 3 |
 | `visit-from-protector` | `robbed` a paying place | the protector's capo visits: pay $tier*X, return the take, or face them | 2 |
 | `old-friend` | a friendly pupil (op >= 40) now holds a role | asks a favour, or offers a job lead, once per such person | 5 |
@@ -100,7 +100,7 @@ A rumor is a log line created from `news`. The player learns a family's strength
 `family-power` ("The Volkovs took the fish market. Nobody is saying it loud."), `weak-spot` ("The Morettis' bakery run is thin at night."), `wanted` ("A cop on Southside keeps a file with your first name."), `price` ("A jeweler in Crown Hill would like to be robbed, for the insurance."), `war` ("There will be a funeral this month, and two more next."), `kin` ("{pupil} was seen with Volkov men."). Rumors can seed a move or a person action (a "weak spot" rumor lowers a robbery difficulty by 10 for that place for one year: the player "knows").
 
 ## 6. Order and performance
-- `worldTick()` must run in under 20 ms: only the families (4), places (28), pairs (6) and persons (<=120) are touched; no deep copies.
+- `worldTick()` must run in under 20 ms: only the families (4), places (31), pairs (6) and persons (<=120) are touched; no deep copies.
 - It uses `rnd/chance/pick` only (seedable, K-2).
 - The tick never kills the player directly; attacks on the player are events the player sees. It may kill, jail or demote persons that the player is attached to; each such person with `met` gets a log line and sets `anger` or opinion shifts for survivors.
 - The living world is why "no rust": a stale shop robbed too often becomes `closed` (value 0 for a while), a family not squeezed grows hungrier, so standing still is not safe but not decayed.
@@ -110,3 +110,27 @@ A rumor is a log line created from `news`. The player learns a family's strength
 
 Depends on: 00-core (3.4 year order, 3.6 beat, 9.2 ex), 07-city (places, state), 08-people (tickPeople, deaths), 03-law (climate), 04-families (war jobs, mood), 05-power (hit, succession, shadows), 11-events (texts).
 Open questions: none blocking.
+
+## 8. Revision additions (K-1 and K-2 round 1)
+1. **The log must carry the world.** From age 18 to 28 every year includes at least one named consequence of the player's own past deed, drawn from `P.world.deeds` and `P.people` ("Marino, whose shop you robbed at 16, opened a second one."). Order of the year beat: (1) a deed consequence if one is due (a deed is "due" 1-5 years after it, once), (2) a world-news beat from this tick, (3) a generic beat. When a family seat, a Don or the climate changes (about every 4-5 years) a short sheet "The city changed" opens (one paragraph, no choices; text from the news item).
+2. **Deed driven sheets are capped at two a year**: if three offers (`wake-up`, `hit-warning`, `visit-from-protector`, `old-grudge`) are due, the freshest two open, the third waits a year.
+3. **One hit check**: `hitCheck(fam, reason)` in 10 is the only function that rolls an attempt on the player (reasons: `anger`, `rat`, `drop`, `coup`, `defect`), called by 04 and 05. Base `chance(anger/400)` for `anger`; 04/05 pass their own base numbers.
+4. **Notice-score trust**: a family joined by chance starts at trust 20 (matches 04).
+5. **`notice-defect`**: when the player is in a family and a RIVAL family's `eye >= 30` after a deed (04 `defect`), the rival offers Associate with trust 15; same cooldown as `notice-score`.
+6. **Player's organization in wars**: `P.org.war` (05) is the source of truth for the player's own war; 10's `tension` for the pair "org vs family" is mirrored from it each tick, and the family's `war` shows `vs: 'player'`. The family-vs-family war rules of section 3.3 are unchanged.
+7. **Climate**: 03 applies `climate` as an offset on the heat step edges (watchful -5, crackdown -10). If 03 does not take it, climate is cut from 10.
+8. Deeds are counters, not person memory: they expire after 6 years and only change `anger`, `eye`, `op` of members at the moment they happen.
+
+## 9. P-tags
+| Item | Tag |
+|---|---|
+| `P.world`, `worldTick()` with people and families (expand, quarrel, mood), `power`, `tension` | P0 |
+| Deed counters and the two effects they have (`anger`, `eye`) | P0 |
+| Deed consequence beat + year beat from news (1 above) | P0 |
+| Offers P0: `notice-ring`, `notice-score`, `protection-call`, `visit-from-protector`, `old-friend`, `old-grudge`, `cop-whisper`, `lawyer-card`, `hit-warning` | P0 |
+| Offers P1: `da-deal`, `shadows-friend`, `hitman-contract`, `priest-ask`, `tax-man`, `shop-for-sale`, `recruit-hopeful`, `war-call`, `funeral-invite`, `notice-defect` | P1; `wake-up` P2 |
+| Wars between families (one type: 3.3, no casualty detail beyond a named death) | P1 |
+| Place events: fire, closure, new shop; owner change only | P0 owner change; fire/closure P1 |
+| Economy booms/busts | P1 (a single `econ` = 'normal' until then) |
+| Climate | P1 (needs 03 line) |
+| Rumors | P0 as year beats; weak-spot difficulty effect P2 |

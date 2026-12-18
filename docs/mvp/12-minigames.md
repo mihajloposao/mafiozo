@@ -21,7 +21,7 @@ Results (the `how` / grade the `end` callback receives, unchanged for the old on
 ## 2. Difficulty ladder (`tier`)
 | Game | Tier 0 (Associate, kid, tests: as built) | Tier 1 (Soldier, teen jobs) | Tier 2 (Capo, big heists) |
 |---|---|---|---|
-| fight | foe from `FOES` as built | foe hp x1.25, pow x1.1 | hp x1.5, pow x1.2, `mix` tilts to the counter of your last move (still no feints: owner) |
+| fight | foe from `FOES` as built | foe hp x1.25, pow x1.1, needle speed x1.1 | hp x1.5, pow x1.2, needle speed x1.2, your Solid/Perfect zones x0.9. NO learning foe and no feints: those stay in the test room until the owner approves (owner rule) |
 | sneak | room as built | add one `cop`, shift moves -10 | add a `cam` and a second `dog`; mask entry unavailable |
 | safe | 4-5 digits, 15-18 s (as built per job) | +1 digit, -2 s | +2 digits, -4 s, only 2 tries |
 | memory | 6 pairs (`items[]` of the job), time as built | 8 pairs, time -3 s, junk 3 | 10 pairs, time -5 s, junk 4 |
@@ -46,7 +46,7 @@ Persons from 08 fight through `fighterFrom(person)`. The Fight Test Room's v2 ru
 ## 4. Sneak
 Entry: `{ sneak: { room, entry, label, end(how, bonus) } }`. Room format unchanged (`#` wall, `B` blocker, `.` floor, `S` front door, `R` back way, `*` target, `$` bonus; 7 wide, 6-10 tall; cop/cam/dog guards).
 ### 4.1 Variety tricks (no new engine code beyond one helper)
-- `mirrorRoom(room)`: flips the map horizontally, swaps `left/right` in `face`, `points`, `turns`; applied with 50% chance each time. It doubles every room for free.
+- `mirrorRoom(room)`: flips the map horizontally; swaps `left/right` in `face`, `points`, `turns` (and `up-left/up-right`, `down-left/down-right`), mirrors every `x`, the `zone` rectangle of dogs, and keeps `S`/`R` at their mirrored column; applied with 50% chance each time. A smoke assertion runs a BFS from the door to `*` on every room, mirrored or not, to prove it stays solvable.
 - `entry` per job decides the door (existing mask/back/shift).
 - Target and bonus are set by the job (`target` glyph icon, `bonus {icon, text, fx}`), so one room serves many briefs.
 ### 4.2 New rooms (`SNEAK_ROOMS`, data only; each kept 7 wide)
@@ -74,6 +74,7 @@ kid_yard:          shop_quiet:
 guards kid_yard: cop 👴 at (6,4) walking [[6,4],[0,4]] face left; dog zone [4,0,6,2]
 guards shop_quiet: cop at (6,3) points [[6,3],[1,3],[1,5]]; cam at (0,0) turns ['down','down','down-right','down-right']
 ```
+**Hard requirement (K-2)**: every room needs a `bonus {icon, text, fx}` OR the code must read `S.room.bonus?.icon` (renderSneak ~695 crashes otherwise). Rooms that have no real bonus carry a dummy `$` tile with a flavor item (a pear, a pen) and `fx: {}`.
 Existing `MORETTI_JOBS` (4 rooms) and `SNEAK_TEST` are kept as the first four `SNEAK_ROOMS` entries (`moretti_*`).
 Not a minigame change: sneak rules (cone depth 3, alarm chase 2 steps, knock-out from behind with `0.45 + str/150`) as built.
 
@@ -107,7 +108,7 @@ Memory tiers: more pairs, shorter time (2). Time bonus from smarts `+smarts/20` 
 Entry as built: `{ sling: { scene, str?, smarts?, end(grade, hits) } }`. Scenes (`SLING_SCENES`): `cans`, `house` plus two data-only additions using the same `kind` code (no new drawing code needed):
 - `rooftop` (kind can): five bottles on a water tank, pigeons painted as the same can shape in a duller colour; sky dusk, targets on `post` and `wall` mounts.
 - `fair` (kind can): a gallery counter with five tin ducks; neon palette (`sky ['#1b0f2a','#5c2a52']`), ground dark wood.
-Tier shrinks targets by the factors in 2 (`SL.targetScale`). Strength is read with `slStr(p)` (children's 5-20 scale); for ages 13+ the scale is open: MVP proposal `slStr = clamp((str - 5)/ (age <= 12 ? 15 : 60) * 100)`, flagged for the owner (CLAUDE.md says "older ages not decided").
+Tier shrinks targets by the factors in 2 (`SL.targetScale`). Strength is read with `slStr(p)` (children's 5-20 scale); for ages 13+ the scale is open: MVP proposal one continuous formula: up to age 12 `clamp((str - 5) / 15 * 100)` as built, from 13 `clamp((str - 5) * 100 / 70)` (a typical teen of str 20 gets about 21: a weak shot, right for 13). Team decision, listed in SAZETAK.
 
 ## 8. The Run (new minigame)
 A short sprint where timing and breath decide a chase or a race. Built from DOM only (no canvas): a track bar with two markers, two big buttons.
@@ -142,4 +143,27 @@ Frequency guard: the same game never twice in a row among challenges (existing r
 `js/minigames.js` (the new run, `mirrorRoom`, `gradeOf`, tier tables) loads after the existing code; the five existing ones stay in `game.js` unmoved (K-2: no value in moving 1000 lines). `?dev#` test rooms: one entry per game with tier and mirror toggles, run and (via `DEBUG.startMinigame(game, id, tier)`) usable by `tools/sim.js`, which treats every minigame as a job with a forced grade distribution so lives can be simulated headless.
 
 Depends on: 00 (checks, gain), 02 (moves that start minigames), 03 (prison yard, arrest), 04 (FJOBS, tier), 09 (school caughtBy), 11 (stories).
-Open questions: `slStr` for ages 13+ (owner never decided); whether the Run is accepted as a sixth minigame (new mechanic, so the owner should approve the first build).
+Open questions: none; the Run, `slStr` for 13+, and the rest are team decisions listed in SAZETAK.
+
+## 12. Additions in revision (rooms, fight options, P-tags)
+- **New rooms** (data only, 7 wide): `prison_wall` (`p:break` of 03, 7x9: 2 cops 💂, 1 cam, the target is the gate `*` and the door `S` is the cell block; P1, until then `p:break` reuses `safehouse`), `bank_lobby` (05 bank getaway as a Run-or-check; not a sneak), `yard_dock` = `container_yard` (the `smuggle` room: use that id).
+- **`brawl` options**: no new options are built. Stories that wanted 2-on-1 or damage multipliers use a stronger foe instead (hp x1.5); `rope-swing` is a plain fight. If a later wave needs `rounds`, add `brawl(..., { rounds })` then.
+- **Bank job in two minigames** (K-1 M2): `bank` plays `sneak` (vault_corridor) and `safe` (bank-vault, 2 tries); plan and getaway are checks with a text beat (the Run getaway is P1).
+- **Time budgets**: kid/teen challenge minigames 20-45 s; Big jobs 60-90 s total.
+- **Phone fairness**: first time a player meets a minigame in a life, windows are +30% (`P.mgSeen[game]`), never a skip.
+
+## 13. P-tags
+| Item | Tag |
+|---|---|
+| Tier 0-2 parameters (hp/pow/speed/digits/time/pairs/target size) | P0 (simple multipliers in `job.tier`) |
+| `FOES` additions (`cop`, `inmate`, `bouncer`, `nightfighter1..3`, `defaulter`, `hitman`) | P0 |
+| `mirrorRoom` + `bonus` guard + BFS test | P0 |
+| Rooms P0: `kid_yard`, `kid_shop`, `school_roof` (`night-roof` needs it), `club_back`, `container_yard`, `shop_quiet`, `vault_corridor`, `safehouse`; P1: `warehouse`, `prison_wall`, `bank_lobby` | |
+| Safe jobs: `grandma-tin`, `school-office`, `bank-vault`, `lawyer-files` | P0; `pawn-lockbox`, `hotel-suite`, `yacht` P1 |
+| Memory themes: `chess`, `quiz`, `cards`, `ledger` | P0 (data); `casino`, `evidence` P1 |
+| Sling scenes `rooftop`, `fair` | P1 |
+| The Run minigame (section 8) | P1 (a data-only fallback: the Run stories use a sneak or a fight; the getaway stage is a check) |
+| Interruption handling `P.mg` (section 10) | P0 |
+| Pause on `visibilitychange` | P1 |
+| First-time grace windows | P1 |
+Team decisions (for SAZETAK): the Run is a P1 sixth minigame; `slStr` continuous formula; no skip anywhere.

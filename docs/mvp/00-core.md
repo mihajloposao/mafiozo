@@ -55,7 +55,7 @@ Header (stats) / the year's log / four nav buttons **Activities**, **Crime**, **
 Every move has a `count` (uses a year, almost always 1) and a `slot`:
 - `small`: no minigame, resolves instantly from stats and luck. Needs no slot, once a year (a few twice).
 - `big`: a minigame, fight, family job, heist stage, or anything that can change the life. Costs one **Big slot**.
-- A year has **2 Big slots**; a third from standing 3 (shown as pips). From age 60 one slot is lost unless standing >= 4. No move gives more. This makes "which two jobs" the yearly decision.
+- A year has **2 Big slots** (shown as pips). From age 60 one slot is lost unless standing >= 4. No move gives more. At standing 3+ orders replace labour: crew tasks (05) are small moves, so a boss plays at most two minigames a year and the crew does the rest (K-1: fewer, heavier years). This makes "which two jobs" the yearly decision.
 - Counts are per move id: `P.done[id]`. The same family cannot be sought twice in a year (owner): `seek:<family>` count 1, and all tests share `seek:any` count 1, so one test per year total (also stops grinding).
 - Longer cooldowns: `P.cool[id] = age when available`.
 - **Visibility**: a move is shown only when its hard unlock holds (age, standing, place state open, a person met). At most 6 moves are shown per menu page: the rest of the unlocked ones sit behind "More"; locked ones appear only as street rumours (a log line), never as a locked list (K-1). Shown but unaffordable: greyed with the price.
@@ -66,7 +66,7 @@ Every move has a `count` (uses a year, almost always 1) and a `slot`:
 2. `P.age++`, `newYear()` (reset `P.done`, `P.big = 0`, new log block).
 3. **Natural death check** (7). If it fires: `die(cause)`, stop.
 4. **Body**: age arc and HP cap (5.4), HP regen, temporary wounds heal.
-5. **Money**: income and upkeep (family wage, boss cut, crew tribute, business takings, living cost, lawyer retainer) per 06. A shortfall is not clamped silently: it becomes a consequence event ("Behind on rent", "The boss notices you are broke").
+5. **Money** (`moneyTick`, uses the standing held at the start of the year): income and upkeep (family wage, crew wages, place takings, stakes, living cost, lawyer and official retainers) per 06. **Living cost is 0 until age 22** (family covers it), then `500 + 700 x standing` ($300 + $400 x standing with a flat). **Shortfall** (money would go below 0): money becomes 0 and the event `broke` fires with three choices: *Borrow from a shark* ($ amount of the gap; `P.debt` with 25% yearly interest, 3 years to repay or a beating event), *Sell something* (a stake or the flat, if any), or *Do a small job* (a forced `pickpocket`/`shoplift` outcome now, no Big slot). Never a game over.
 6. **Law tick** (03): heat cooling, dossier ageing, pressure step may enqueue a police event; in prison the year is served.
 7. **World tick** (10): people age, die, change; families shift; places change.
 8. **Year opening** (3.2) and the **year beat** (3.6).
@@ -112,7 +112,7 @@ Money: integer dollars, floor 0, `tally.peak` tracks the best.
 | Soul | >= +40 straight | <= -40 cruel |
 |---|---|---|
 | Gifts | Honest people trust and talk (fit up), crew loyalty higher, judges soften one sentence step, doctor and church give discounts and tips | Threats and extortion score +10, enforcer and hitman offers, rivals back down, respect from violent outcomes +25% |
-| Prices | Crooked bosses read soft (trust grows 25% slower), easy mark for cons, cruel deeds leave guilt lines | Crew betrayal chance up (fear is not loyalty), juries harsher one step, honest contacts avoid you, informants talk faster, HP regen -1 a year |
+| Prices | Crooked bosses read soft (trust grows 25% slower), easy mark for cons, cruel deeds leave guilt lines | Crew betrayal chance up (fear is not loyalty), juries harsher one step, honest contacts avoid you, informants talk faster |
 | Middle | no bonus, no penalty, most offers appear | |
 
 ## 5. How stats change
@@ -142,9 +142,9 @@ Applied at step 4 of Age +1, shown as one muted log line only when something cha
 | 45-54 | 100 | +0-3 | -1 with 50% chance | 0 |
 | 55-64 | `100 - 2*(age-54)` (98 down to 80) | +0-2 | -1 | 0 |
 | 65-74 | same line (78 down to 60) | +0-1 | -1 | 0 |
-| 75+ | `max(40, 100 - 2*(age-54))` | 0-1 | -2 | from 80: -1 with 25% chance |
+| 75+ | `max(40, 100 - 2*(age-54))` | 0-1 | -2 | 0 (the mind does not fall: owner) |
 
-Strength floor 5. HP above a new cap is cut to the cap. This is a small deliberate exception to "no stat grows automatically": the owner asked for a body arc (strength and HP rise in youth, fall in old age); the growth is capped low (60/55) so deeds still decide.
+Strength floor 5. HP above a new cap is cut to the cap. This is the body arc the Vision asks for ("strength and HP rise in youth and fall in old age, the mind does not"), with free numbers; growth stops low (60/55) so deeds decide. Strength at 13 simply carries on from the child number (5-20 at 12), no conversion; 12 keeps the child scale for slingshot until 12 and the continuous adult formula from 13.
 
 ### 5.5 Birth and origin
 `newLife` rolls `health = childHp()`, `str = rnd(5,20)`, `smarts` triangular, `respect = heat = soul = 0`, `dieAt` (7), `district`, and one **parents card** (existing `PARENTS`, each now with one small bonus; the start of the owner's "origin shaping the start", kept tiny). Applied once at age 5, written in the Born block:
@@ -166,9 +166,9 @@ Only an outcome with `ex.scar = n` (5, 10 or 15) lowers the cap for good: `hpMax
 | Stage | When | What the player does | Opens |
 |---|---|---|---|
 | **Kid** | 5-12 | Yearly challenge, school (09), no crime, no heat | First stats, first named people |
-| **Teen** | 13-17 | Challenge each year (teen pool), school, gym, petty theft from 14 (heat 1-3, juvenile dossier entries), high school choice | Seek a family from 16 (04) |
+| **Teen** | 13-17 | Challenge each year (teen pool), school, gym, petty theft from 14 (heat 1-3, juvenile dossier entries), high school choice | Seek a family from 16, the test runs at once (04) |
 | **Rookie** | 18+, standing 0-1 | Opening events replace challenges; all menus open | Solo crime, family approach, money moves |
-| **Rising** | standing 2-3 | Jobs for a boss or a crew, third Big slot at 3; prison is a real risk | Recruiting, favours, bribes |
+| **Rising** | standing 2-3 | Jobs for a boss or a crew; from 3 crew tasks and orders; prison is a real risk | Recruiting, favours, bribes |
 | **Power** | standing 4-5 | Orders replace labour; the fall is the story | Wars, succession or coup, shadows, double game (05) |
 | **Old** | 60+ | Fewer slots, falling HP cap, health scares | Last jobs, deaths of old friends (10) |
 
@@ -257,30 +257,48 @@ ex = { trust: n,              // boss trust in the current family (04)
        flag: { key: value },  // P.flags
        cool: { moveId: age }, // cooldown
        city: { placeId: patch }, // P.city patch (07): owner, prot, pays, state
-       deed: { kind, fam?, place?, person?, size }, // 10: what the world remembers (size 1-3)
+       deed: { kind, fam?, place?, size }, // 10: a world counter, expires in 6 years, never stored on a person (owner: no memory of single deeds in persons)
+       assets: { stakes:+id|-id, rackets:+id|-id, flat:true, suitUntil:n, officials:{role:personId} }, // 02, 05
+       debt: n,               // P.debt change
        crew: { add: [ids], remove: [ids] }, // 05
        state: 'prison' }      // 03
 ```
 One new function `applyEx(ex)` applies them; every place that applies `fx` also calls it. Outcomes with only `fx` still work.
 
-### 9.3 State `P` (save key `mafiozo.save.v2`)
-Existing fields stay. New:
+### 9.3 State `P` (save key `mafiozo.save.v2`, field `P.v = 2`)
+Existing fields stay (`first,last,gender,age,born,district,money,health,str,smarts,respect,heat,soul,alive,cause,done,pending,tally,log,lastGame,collect`). New:
 ```
+P.v = 2                               // save version; later incompatible changes bump P.v and migrate, the key stays v2
 P.dir = 'none'; P.standing = 0; P.big = 0; P.cool = {}; P.scars = 0
-P.dieAt = 74.0; P.fate = 0            // hidden
-P.state = 'free'
+P.dieAt = 74.0; P.fate = 0            // hidden floats
+P.state = 'free'                      // 'free' | 'prison'
+P.prison = null                       // 03: { left, term, clean, parole }
+P.debt = 0                            // 00 3.4 step 5
 P.origin = { parents: index }
-P.flags = {}                          // rat, fallen, shadows, double ...
+P.flags = {}                          // rat, fallen, double, escaped, judged, plea, skim ...
 P.dossiers = { criminal: [], school: [] }
-P.fam = { name, rank, trust, joined, cut }     // 04; extends {name, rank}
-P.org = null                          // 05
-P.dirty = 0                           // part of money earned by crime and not yet laundered (02, 03)
-P.world = {}                          // 10 (families, tension, climate, deeds, offers)
-P.city = {}                           // 07: placeId -> { owner, prot, pays, state }
-P.people = {}                         // 08: personId -> person
+P.fam = { name, rank, trust, joined, jobs, rankJobs, refused, cut }   // the player's own standing with the boss; the family's anger is P.world.fam[f].anger (10)
+P.org = null                          // 05: { name, crew: [personIds], places: [], tier, war, treasury }
+P.assets = { stakes: [], rackets: [], flat: false, suitUntil: 0, officials: {} }
+P.dirty = 0                           // loot not yet laundered
+P.known = { places: [], people: [] }  // what the player has visited, heard of or met (07, 08)
+P.city = {}                           // 07: placeId -> { owner, prot, pays, state }; prot may be 'player'
+P.people = {}                         // 08
+P.world = {}                          // 10
+P.school = {}; P.edu = {}             // 09
+P.unread = 0                          // 13 nav dots
+P.fall = null                         // 05: { kind, year } a fall already warned
 P.tally = { peak, peakRespect, top:{n,dir}, places, crew, prison, jobs, kills }
 ```
-Migration in `start()`: a v1 save gets defaults and a drawn `dieAt`; additive changes never bump the key, incompatible ones do.
+Migration in `start()`: a v1 save (no `P.v`) keeps name, age, stats, `fam` (gets `trust 30`), `tally`, `log`; every new field gets its default and `dieAt` is drawn. Floats in the save are expected. A reload during a minigame resolves as quit (engine, wave 0). Wages and prices use the standing held at the start of the year.
+
+### 9.3b Engine seams (builders: write exactly these)
+```js
+const check = (score, d) => Math.random() < clamp(0.5 + (score - d) / 100, 0.05, 0.95);   // one seam for the seed
+const gain = (stat, base) => Math.floor(base * (1 - P[stat] / 100) + Math.random());      // 0 above TRAIN_CAP is enforced by the move
+// Age +1 is a list: YEAR_HOOKS = [ pendingGuard, ageStep, deathCheck, bodyTick, moneyTick, lawTick, worldTick, openYear, saveAndRender ]
+// owners: bodyTick, moneyTick, deathCheck: 00/06 (core.js). lawTick: 03 (law.js). worldTick: 10 (world.js). openYear: 11 (events). Each hook may push to P.pending.
+```
 
 ### 9.4 A move
 ```
@@ -300,10 +318,23 @@ MOVES.push({
 Place (static, 07): `{ id, type, name, district, tier 1-5, ownerRole, moves: [moveIds], tags }`; per-life state `P.city[id] = { owner, prot, pays, state }` (07's shape; "value" in this file means `tier`). Person (08 owns): `{ id, name, born, role, arch, op: -100..100, alive, place? }`. `op` changes only through `ex.op` and the world tick.
 
 ### 9.6 Dossier entry
-`{ year, age, what, weight: 1|2|3, place?, by? }`, weight light/heavy/grave. `P.dossiers.<institution>` is an array; the institution reads the list at each new entry to pick a punishment (owner). Count rule: full for 5 years, half for the next 5, then nothing (03).
+`{ year, age, what, weight: 1|2|3, place?, inst?: 'criminal'|'school' }` (`inst` defaults to `criminal`; 09 writes `school`), weight light/heavy/grave. `P.dossiers.<institution>` is an array; the institution reads the list at each new entry to pick a punishment (owner). Count rule: full for 5 years, half for the next 5, then nothing (03).
 
 ### 9.7 Events
 Shape unchanged (`{id,title,scene,when,ctx,text,choices|auto,hint}`) plus optional `weight` (1-10), `cooldown` (years), `stage` (list), `once`. Opening events are drawn by weight among those whose `when` holds; no story id repeats within 8 years (K-1).
+
+## 10. Crossroads, the goal line and priorities
+
+### 10.1 The Crossroads (ages 17-19) and the goal line
+Direction is a scene, not a menu. Around 17-19 the world sends up to three **offers**, each caused by something the player did (never random; texts in 11, triggers in 10): a family's scout (after a public fight or a test seen), a solo score (after a theft or a tip that a place is open), a crew that wants a leader (after a classmate or neighbour reached op >= 25 and the player's respect >= 10). They arrive as ordinary opening events, may come in different years, and **refusing all of them is valid** (no forced choice, no imposed motive, owner). The three offers point at one concrete first move each: `seek:<family>` hint, a named place and `holdup`/`breakin`, `found`. Requirements are never shown; the doors are written as street talk.
+**Goal line** (always shown under the log, one tap opens Profile): "What the street is saying", 1-3 live goals computed from state (next rung condition that is closest, the nearest rumour, a pending offer). **Recap** on resume: age, title, law label, last event. **Nudge**: the single most important pending thing (offer, family job, health scare), tappable. 13 builds them.
+
+### 10.2 Priorities (P0 must ship; P1 if time; P2 later)
+| P | What |
+|---|---|
+| P0 | year pipeline (3.4), six stats and arc, check/gain, 2 Big slots, moves marked P0 in 02, heat steps and arrest/sentence/prison-as-skip (03), solo ladder 1-4 and Ghost, own org tiers 1-4 and Don via territory, inside family ranks to Don (04, 05), natural death with scares, records, hall, titles and verdict, Crossroads offers, goal line, save v2 |
+| P1 | trial choices, officials (one captain), `report`, wars with three fronts, `stake` and `launder`, `gamble`, flat, suit, checkup and back room, 60 titles (P0 ships 14 bases and 6 epithets), debt events |
+| P2 | `flip`, the Con fall, Expose and Vote-by-check variants, high-school criminal extras, bail |
 
 ## Depends on
 - 07: `P.city` shape and place tiers as above. 08: person shape and `ex.op`. 09: school dossier and punishments (9.6). 10: world tick at step 7. 11: opening events, year beats (3.6) and health scares (7). 12: minigame APIs unchanged. 13: header shows stage, standing title, Big slot pips, certificate with title and verdict.

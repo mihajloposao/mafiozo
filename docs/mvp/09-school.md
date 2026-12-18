@@ -25,10 +25,10 @@ Seven pupils, `role: 'pupil'`, `origin: '<School name>, class of <born+5>'`, bor
 7. any archetype for pupils, uniformly
 Gender 50/50, names from the lists in 08; no two share a first name. One in three pupils is a `relative`-adjacent: shares the player's surname's neighbour (an old friend of the family), flavour only.
 One class teacher (`teacher`, archetype `straight`, `hen` or `hardhead`) and the principal (07-city). They are part of the world (age, retire, die).
-Pupils are the `npc` pool for the yearly stories (a story that needs "a kid from the year above" takes one; the bully first), so yard fights are with someone you will meet again.
+Pupils are the `npc` pool for the yearly stories (a story that needs "a kid from the year above" takes one; the bully first), so yard fights are with someone you will meet again. Guarantee: before age 15 the class `bully` is cast in at least 4 stories and one friendly pupil (the highest `op`) in at least 3 (`cast` resolver prefers them).
 
 ## 3. School place actions (from the agreed plan)
-Shown in the Activities menu as "School" while enrolled (age 5-14, and high school). Each is once a year unless noted; none gives heat (children; at 15+ the school's own crimes follow 03-law). Gains use 00-core's `gain(stat, base)` (`floor(base*(1-v/100)+random)`, training stops at `TRAIN_CAP` 70), so the top is reached only through real deeds (owner). School moves are `small` moves (no Big slot).
+Shown in Activities as a fourth tab "School" while enrolled (age 5-14 and high school; 02 owns the tab, see its menu rules). Under age 10 the tab shows only Study, PE and Skip class (K-1: a child's menu is not a spreadsheet); Locker theft opens at 10. Each is once a year unless noted; none gives heat (children; at 15+ the school's own crimes follow 03-law). Gains use 00-core's `gain(stat, base)` (`floor(base*(1-v/100)+random)`, training stops at `TRAIN_CAP` 70), so the top is reached only through real deeds (owner). School moves are `small` moves (no Big slot).
 
 | Action | Result | Dossier risk |
 |---|---|---|
@@ -101,11 +101,11 @@ Expelled players cannot apply; the event does not fire for them.
 - Run a card game behind the gym (`money +/- rnd(20,200)` by luck+smarts; the gambler archetype is a regular);
 - Lift wallets from the Harbor Heights exchange kids (the `pickpocket` move of 02, with its heat);
 - Meet the recruiter: at 17 an `associate` (pupil's older brother) offers a "talk" about a family: sets the first family rumor with a named person (04, 10-world offers; the first rumor comes by age 12 per 00-core 2).
-**Graduation** (`hs-grad` at 18, as an opening event): if the player attended at least 3 years and the file is not expelled: `P.edu = 'hs'` (diploma). Effects the other files can read: op +10 with `lawyer`, `banker`, `clerk`, `judge` and `teacher` roles; legit-front businesses (05-power laundering) cost 15% less; `smarts +gain('smarts', 4)`. No diploma: nothing lost except those.
+**Graduation** (`hs-grad` at 18, a mid-year event like `hs-entry`; the year opening stays the challenge or offer, 00-core 3.2): if the player attended at least 3 years and the file is not expelled: `P.edu = 'hs'` (diploma). Effects the other files can read: op +10 with `lawyer`, `banker`, `clerk`, `judge` and `teacher` roles; legit-front businesses (05-power laundering) cost 15% less; `smarts +gain('smarts', 4)`. No diploma: nothing lost except those.
 Skip-year stories (11-events section on teens) fire at high school: the prom, a teacher's secret, the bully's return.
 
 ## 8. Report card (flavour, daily life)
-Each year at school ends with one log line from a grade table: `grade = A/B/C/D/F` from `smarts` (A >= 75, B >= 55, C >= 35, D >= 20, else F) shifted +/-1 by Study count that year. Lines: A "Straight A's. The teacher suspects you are cheating, and is right once." / F "Your report card was mostly a draft of an apology." This line is a no-effect beat that guarantees no dead year in childhood (K-1).
+Each year at school ends with one log line from a grade table: `grade = A/B/C/D/F` from `smarts` (A >= 75, B >= 55, C >= 35, D >= 20, else F) shifted +/-1 by Study count that year. Lines: A "Straight A's. The teacher suspects you are cheating, and is right once." / F "Your report card was mostly a draft of an apology." This line is a no-effect beat that guarantees no dead year in childhood (K-1). It also pays pocket money: `money +rnd(3,8)` at ages 5-14 (so kid stories like `lunch-tax` have a price to pay).
 
 ## 9. Implementation notes
 - State: `P.school = { name, expelled: null, study: 0, reprimands: 0, hs: 'none'|'in'|'out', yearsHS: 0 }`; `P.edu`; `P.dossiers.school` (00).
@@ -115,3 +115,16 @@ Each year at school ends with one log line from a grade table: `grade = A/B/C/D/
 
 Depends on: 00-core (dossier 9.6, check, gain, stages), 08-people (pupils, archetypes, persuade), 07-city (schools), 02-moves (the Activities menu shows School), 03-law (record separate), 11-events (stories), 06-balance (gains).
 Open questions: whether the diploma effects fit 05-power (flag for W-A).
+
+## 10. P-tags
+| Item | Tag |
+|---|---|
+| Class of 7, teacher, `rollClass()` | P0 |
+| School tab: Study, PE, Skip class; Locker theft (10+) | P0 |
+| School dossier, warning/reprimand/expulsion via `ex.rec` | P0 |
+| Pupil actions: Befriend, Take a lunch, Challenge, Ask for help | P0 (Take a lunch, Challenge, Befriend); Ask for help P1 |
+| Report card line and pocket money | P0 |
+| Role pass at 18 and at 25 (`assignRoles`, the same function called twice; the echoes `reunion-25`, `bully-return`, `kid-from-yard` need both) | P0 |
+| High school: `hs-entry` (exam + bribe; forgery P2), `hs-grad`, hs class, hs actions | P1 (cut whole block if the wave is late: the street path is complete without it; 03's R >= 10 closure then has no effect) |
+| High school criminal side activities | P2 |
+03 note: a criminal record score R >= 10 closes high school (`hs-entry` does not fire; 03 owns the rule).

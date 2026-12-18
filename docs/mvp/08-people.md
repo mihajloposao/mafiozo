@@ -17,13 +17,16 @@ Named people are capped at 120 alive; everyone else is nameless backdrop.
   pow: 0,               // standing in the criminal world 0-100 (their respect). 0 for civilians
   fam: null,            // 'Moretti'... if in a family
   rank: null,           // index into FAM_RANKS when fam is set (0-4)
-  place: null,          // place id they own/work at (07-city)
+  place: null,          // place id they OWN or WORK at (07-city; 00-core 9.5 `place?` means the same)
+  crew: null,           // only role 'crew': { loyalty: 0-100 (50 + op/2 at recruiting), wage: 3000 }  (05)
   alive: true, died: null, // year, and how ('natural'|'killed'|'prison'|'vanished')
   origin: 'Narrows Elementary, 3rd grade', // text: where the player met them (set once)
   met: false,           // the player has actually dealt with them (shown by name in menus)
   seen: 0 }             // last year they appeared in an event, for rotation
 ```
 Helpers (`js/people.js`): `makePerson(role, opts)`, `person(id)`, `ageOf(p)`, `people(filter)`, `recall(role, filter)` (an existing living person matching, preferring ones with op far from 0, then least `seen`), `npc(role, opts)` (recall or make), `fullName(p)` ("Stefan Novak, called the Fox"; plain `p.name` elsewhere), `feel(p)` (label from `op`), `shift(p, d)` (clamp op).
+
+Opinion is about the PERSON only. Deeds (10) are world counters that expire after 6 years and are never stored on a person (owner: no memory of single deeds): a person's `op` is the only trace.
 
 Opinion labels: `<= -60` enemy, `-59..-25` hostile, `-24..24` neutral, `25..59` friendly, `>= 60` devoted. The UI shows the label and the number in the person card (exact numbers for now, as the owner decided for stats).
 
@@ -107,7 +110,7 @@ Respect and opinion stay separate: respect is the city's general number; `op` is
 | Relatives | 3 | one uncle (feeds the 'uncle' story, replaces `pick(FIRST_M)`), one cousin, one grandparent |
 | Class | 7 | pupils, see 09 |
 | Teachers/principal | 2 | |
-| Place owners | 24 | from 07-city (one per place with an owner role) |
+| Place owners | 24 (the other 7 places are offices with fixed holders) | from 07-city (one per place with an owner role) |
 | Family leadership | 16 | per family: don, underboss, 2 capos |
 | Law | 4 | captain, a detective, a DA, a warden |
 | Services | 4 | 2 doctors, lawyer, priest |
@@ -143,7 +146,7 @@ School versions are in 09. All checks use 00-core 4.1: `check(score, difficulty)
 Numbers are starting values for 06-balance. The player never sees the chance (owner: risk not shown); they get a short read afterward, without pronouns: "A nod." "The door stays shut."
 
 ## 10. Person card (UI, in 13-ui)
-Name (nick), role + place, age, family seal, opinion label with number, origin line, two stats the player may know (shown as "?" until `met`): str and smarts rounded to tens ("about 40"), actions available. Opened from the log (tap a name), map place card and the Contacts list in Profile (all `met` people sorted by `seen`).
+Name (nick), role + place, age, family seal, opinion label with number, origin line, two stats the player may know (shown as "?" until `met`): str and smarts rounded to tens ("about 40"), actions available. Opened from the log (tap a name), the place card and the Contacts list in Profile (all `met` people sorted by `seen`). The card is a VIEW SWAP inside the current sheet (a Back button, stack kept in a plain array outside `P`), not a third layer (13).
 
 ## 11. Sample archetype lines (NPC lines carry no pronouns)
 - bully: "Nice lunch. Mine now."  /  "Do not look at me like that. Look at the floor."
@@ -159,3 +162,17 @@ Name (nick), role + place, age, family seal, opinion label with number, origin l
 
 Depends on: 07-city (owner roles, places), 09-school (class, role mapping), 10-world (tickPeople timing, deaths), 04/05 (ranks, crew), 02-moves (calls `persuade`), 00-core (check, fit, shapes).
 Open questions: whether heat/soul ever apply to people (kept out).
+
+## 12. P-tags, cuts and housekeeping
+| Item | Tag |
+|---|---|
+| Person shape, `makePerson/npc/recall/shift`, ~63 people at birth, opinion + labels | P0 |
+| Archetypes: all 18 as data, but only a short `ARCH` table (start op, drift, likes, rat, bribe, fear) | P0 |
+| Yearly ageing, natural death, role fill for owners, rise of soldiers | P0 (simple: promotions for family leadership only) |
+| `persuade()` using 00-core `check` (meet, favor, bribe, threaten, recruit) | P0; 02 must use these difficulty numbers |
+| Witness spread of opinion, drift | P1 |
+| Names: extended lists | P0 (data). Nicknames | P1 |
+| Person card / Contacts list in Profile | P1 (P0 fallback: names in the log are plain text) |
+| Pupil role passes at 18 and 25 | P0 |
+| Fight from a person's stats `fighterFrom` | P0 |
+Housekeeping: drop dead people the player never met from `P.people` after 5 years; cap the log at 40 years in the save (K-2).
