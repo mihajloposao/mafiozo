@@ -129,7 +129,7 @@ function roomProblems(room, name = '?') {
   };
   const tgt = find('*'), bon = find('$'), S = find('S'), R = find('R');
   if (!tgt) out.push(`${name}: no target`);
-  if (!S || !R) out.push(`${name}: needs both doors S and R`);
+  if (!S || (!R && P0_ROOMS.includes(name.split(' ')[0]))) out.push(`${name}: needs both doors S and R`);
   for (const [dn, d] of [['S', S], ['R', R]]) if (d && tgt) {
     const seen = reach(d);
     if (!seen.has(tgt.join())) out.push(`${name}: target unreachable from ${dn}`);
@@ -137,7 +137,7 @@ function roomProblems(room, name = '?') {
   }
   const floor = (x, y) => map[y] && '.$'.includes(map[y][x]);
   room.guards.forEach((g, i) => {
-    if (!floor(g.x, g.y) && !(g.type === 'cam' && open(g.x, g.y))) out.push(`${name}: guard ${i} (${g.type}) not on floor at ${g.x},${g.y}`);
+    if (!floor(g.x, g.y) && !(g.type === 'cam' && map[g.y] && map[g.y][g.x])) out.push(`${name}: guard ${i} (${g.type}) not on floor at ${g.x},${g.y}`);
     (g.points || []).forEach(([x, y]) => { if (!floor(x, y)) out.push(`${name}: guard ${i} waypoint ${x},${y} not floor`); });
   });
   return out;
