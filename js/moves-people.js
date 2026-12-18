@@ -75,3 +75,26 @@ function knownFriends(any) {
   if (typeof person !== 'function') return [];
   return (P.known.people || []).map(id => person(id)).filter(w => w && w.alive !== false && (any || w.op >= 15));
 }
+
+// Extort (02, 06): lean on a place for a yearly payment. Success makes it your racket (power.js pays it each year);
+// a place a family protects is its tax, so the local muscle answers. Solo crime tab, once a year.
+const racketPay = tier => 500 * tier;
+MOVES.push({ menu: 'crime', group: 'solo', tab: 'solo', id: 'extort', label: 'Squeeze a business', desc: 'A weekly envelope for being left alone.', slot: 'small', count: 1,
+  ages: [16, 99], where: 'extort', price: {}, note: 'Heat +, Soul -',
+  req: p => p.respect >= 5 || p.tally.jobs >= 1,
+  run: (p, c) => {
+    const pl = c.place || (typeof pickPlace === 'function' ? pickPlace(c, ['extort']) : null);
+    if (!pl) return meh('Nobody worth squeezing came to mind.');
+    const st = typeof cityOf === 'function' ? cityOf(pl.id) : {}, tier = pl.tier || 1, deed = { kind: 'extorted', place: pl.id, size: Math.min(3, tier) };
+    const guarded = st && st.prot && st.prot !== 'player';
+    if (guarded && st.prot !== 'police') {
+      if (!check((p.smarts + p.str) / 2, 60 + tier * 5)) return bad(`${pl.name} already pays the ${typeof clan === 'function' ? clan(st.prot) : st.prot}. Their man made that clear, with his hands.`, { health: -rnd(1, 5), respect: -3, heat: 2 }, '', { deed });
+    }
+    if (!check(0.5 * p.smarts + 0.35 * p.respect + 0.15 * p.str, 35 + tier * 8)) {
+      const L = typeof lawCaught === 'function' ? lawCaught('Extortion', 1, 0, pl.id) : { fx: {}, ex: {}, line: '' };
+      return bad(`${pl.name} called your bluff and then called the police.${L.line}`, { heat: 2 + (L.fx.heat || 0), respect: -2 }, '', { ...L.ex, deed });
+    }
+    const first = racketPay(tier);
+    return ok(`${pl.name} pays. The owner counts out ${cash(first)} without meeting your eyes. It will be the same next year.`, { money: first, respect: 2, soul: -3, heat: 3 }, '',
+      { assets: { rackets: '+' + pl.id }, city: guarded ? undefined : { [pl.id]: { prot: 'player', pays: true } }, deed });
+  } });

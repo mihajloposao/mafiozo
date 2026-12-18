@@ -214,7 +214,7 @@ const evOf = (e, c) => ({ title: titleOf(e, c), kicker: `Age ${P.age} · Event`,
   fam: FAMILY_TESTS.includes(e.id) ? c.fam : COLLECT_NIGHT.includes(e.id) ? P.collect?.fam : null });
 
 function showEvent(e, c) {
-  EV = { ...evOf(e, c), text: typeof e.text === 'function' ? e.text(P, c) : e.text, hint: e.hint, choices: e.choices.map(ch => (typeof ch.label === 'function' ? ch.label(P, c) : ch.label)) };
+  EV = { ...evOf(e, c), text: typeof e.text === 'function' ? e.text(P, c) : e.text, hint: e.hint, choices: e.choices.map(ch => (typeof ch.label === 'function' ? ch.label(P, c) : ch.label)), cast: castOf(e, c) };
   showModal(eventSheet(EV));
 }
 
@@ -233,8 +233,8 @@ const play = (r, title) => (r.fight ? startFight(r, title) : r.sneak ? startSnea
 // Puts an outcome into the life (stats, extras, log line, death at 0 HP). Returns the stat summary text.
 function settle(r) {
   const fx = applyFx(r.fx);
-  applyEx(r.ex);
   note(r.text, r.tone || 'meh', fx);
+  applyEx(r.ex);
   if (P.health <= 0 && P.alive) die(r.cause || 'Your injuries were too much');
   return fx;
 }
@@ -263,6 +263,13 @@ const fxParts = fx => fx.split(' · ').map(s => {
 const leads = fx => `<div class="leads">${fxParts(fx).map(f => `<div class="lead"><span>${esc(f.label)}</span><i></i><b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b></div>`).join('')}</div>`;
 const chips = fx => fxParts(fx).map(f => `<span class="fxs">${esc(f.label)} <b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b></span>`).join('');
 
+// Up to three named people on an event (c.cast, or e.cast(p, c)): chips with name, role and how they feel about you.
+function castOf(e, c) {
+  const list = (typeof e.cast === 'function' ? e.cast(P, c) : c.cast) || [];
+  return list.map(w => (typeof w === 'string' && typeof person === 'function' ? person(w) : w)).filter(w => w && w.name).slice(0, 3);
+}
+const castStrip = cast => (cast && cast.length ? `<div class="cast">${cast.map(w => `<span>${esc(w.name)}${w.role ? ` · ${esc(w.role)}` : ''}${typeof feel === 'function' ? ` · ${esc(feel(w))}` : ''}</span>`).join('')}</div>` : '');
+
 // The event sheet: drops over the dossier with the choices; after a pick (or the minigame it started) the same sheet
 // shows what you chose, the outcome with its stamp and stat lines, and the stats with what changed.
 function eventSheet(ev, out) {
@@ -272,7 +279,7 @@ function eventSheet(ev, out) {
     : `<div class="outc">${ev.chosen ? `<div class="opt chosen"><i class="box">X</i><span>${esc(ev.chosen)}</span></div>` : ''}
       <div class="out"><div class="out-row"><p>${esc(out.text)}</p>${stamp(out.tone, 'lg')}</div>${out.fx ? leads(out.fx) : ''}</div></div>`;
   return `<div class="evs${out?.still ? ' still' : ''}" role="dialog" aria-modal="true" aria-label="${esc(ev.title)}"><span class="clip l" aria-hidden="true"></span>
-    <div class="evs-in">${head}${text}${body}<div class="gap"></div>${out ? '<button class="stamp-btn" data-do="next">Continue</button>' : ''}${statGrid(out?.moved)}</div></div>`;
+    <div class="evs-in">${head}${castStrip(ev.cast)}${text}${body}<div class="gap"></div>${out ? '<button class="stamp-btn" data-do="next">Continue</button>' : ''}${statGrid(out?.moved)}</div></div>`;
 }
 
 // ---------- fights ----------
@@ -1505,7 +1512,7 @@ const movesOf = menu => MOVES.filter(m => m.menu === menu && moveShown(m));
 // A move with a place asks which one; candidates come from the city (PLACES, city.js) the player knows, at most 6.
 function placesFor(m) {
   if (!m.where || typeof PLACES === 'undefined') return null;
-  const all = PLACES.filter(pl => pl.type === m.where || pl.id === m.where), known = new Set((P.known && P.known.places) || []);
+  const all = PLACES.filter(pl => pl.type === m.where || pl.id === m.where || (pl.moves || []).includes(m.where)), known = new Set((P.known && P.known.places) || []);
   const ours = all.filter(pl => known.has(pl.id));
   return (ours.length ? ours : all).slice(0, 6);
 }

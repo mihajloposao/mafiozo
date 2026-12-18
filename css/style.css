@@ -484,3 +484,5 @@ label, legend { font: 400 12px/1 var(--f-type); letter-spacing: .16em; text-tran
 .stamp.arrested { color: var(--red); }
 .stamp.released { color: var(--green); }
 .stamp.entry { color: var(--cream); }
+.cast { display: flex; flex-wrap: wrap; gap: 6px; }
+.cast span { padding: 4px 8px; border: 1px solid var(--rule); border-radius: 12px; font: 400 12px/1.2 var(--f-body); color: var(--cream-2); }

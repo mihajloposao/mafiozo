@@ -106,7 +106,7 @@ function applyEx(ex) {
   if (!ex) return;
   if (ex.trust && P.fam) P.fam.trust = clamp(P.fam.trust + ex.trust);
   if (ex.op && typeof shift === 'function') for (const [id, n] of Object.entries(ex.op)) shift(id, n);
-  for (const r of ex.rec || []) (P.dossiers[r.inst || 'criminal'] = P.dossiers[r.inst || 'criminal'] || []).push({ year: P.born + P.age, age: P.age, weight: 1, inst: 'criminal', ...r });
+  for (const r of ex.rec || []) fileAdd(r.inst || 'criminal', r);
   if (ex.scar) { P.scars += ex.scar; P.dieAt -= ex.scar / 5; P.health = Math.min(P.health, hpCap()); }
   if (ex.fate) P.dieAt = clamp(P.dieAt + ex.fate, 52, 92);
   if (ex.dir) P.dir = ex.dir;
@@ -132,6 +132,28 @@ function setStanding(n) {
   n = clamp(Math.round(n), 0, 5);
   if (P.standing === 5 && n < 5) P.flags.fallen = true;
   P.standing = n;
+}
+
+// ---------- dossiers (00 9.6): fileAdd pushes an entry and asks the institution what it does about it ----------
+// An institution registers PUNISHERS[inst] = entry => { text, fx, ex, tone } | null (school.js does for 'school').
+// The criminal file has none: its punishment is the arrest (law.js).
+const PUNISHERS = {};
+function fileAdd(inst, entry) {
+  const list = P.dossiers[inst] = P.dossiers[inst] || [];
+  const e = { year: P.born + P.age, age: P.age, weight: 1, inst, ...entry };
+  list.push(e);
+  return punish(inst, e);
+}
+function punish(inst, entry) {
+  const f = PUNISHERS[inst], v = f ? f(entry) : null;
+  if (v) { if (v.text) note(v.text, v.tone || ''); applyFx(v.fx); if (v.ex) applyEx(v.ex); }
+  return v;
+}
+// Weighted number of light (L) and heavy (H) entries: full for 5 years, half for the next 5, then nothing; rounded up.
+function fileCount(inst, p = P) {
+  const c = { L: 0, H: 0 };
+  for (const e of p.dossiers[inst] || []) { const old = p.age - e.age, f = old < 5 ? 1 : old < 10 ? 0.5 : 0; if (e.weight === 1) c.L += f; else if (e.weight === 2) c.H += f; }
+  return { L: Math.ceil(c.L), H: Math.ceil(c.H) };
 }
 
 // ---------- records (00 8.1) ----------
