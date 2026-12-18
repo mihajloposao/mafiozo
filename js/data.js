@@ -8,6 +8,10 @@ const FIRST_M = ['Marco', 'Luca', 'Vito', 'Dante', 'Nico', 'Sal', 'Tony', 'Enzo'
 const FIRST_F = ['Gia', 'Lena', 'Rosa', 'Mia', 'Carla', 'Nina', 'Sofia', 'Vera', 'Tess', 'Angela', 'Mara', 'Lucia', 'Jess', 'Ana', 'Dina', 'Kat'];
 // Moretti, Volkov, Delacroix and Castellano are reserved for the families: no player or person carries them.
 const LAST = ['Russo', 'Marino', 'Costa', 'Novak', 'Keane', 'Esposito', 'Brennan', 'Lombardi', 'Petrov', 'Calloway', 'DeLuca', 'Hart', 'Vance', 'Rinaldi', 'Bianchi', 'Sokolov', 'Ferrara', 'Doyle'];
+// Longer name lists (08 section 8); the original names stay inside.
+FIRST_M.push('Aldo', 'Bruno', 'Carmine', 'Dario', 'Ettore', 'Fausto', 'Gino', 'Hugo', 'Ivan', 'Jakob', 'Kirill', 'Lazar', 'Marcel', 'Nikola', 'Otto', 'Pavel', 'Remy', 'Silvio', 'Tomas', 'Ugo', 'Vlad', 'Walt', 'Zane', 'Boris');
+FIRST_F.push('Alba', 'Bianca', 'Cleo', 'Dora', 'Elise', 'Fiona', 'Greta', 'Hana', 'Irina', 'Jolene', 'Klara', 'Lola', 'Marta', 'Noor', 'Olga', 'Petra', 'Rita', 'Selma', 'Tamara', 'Una', 'Vesna', 'Wanda', 'Yara', 'Zora');
+LAST.push('Bellini', 'Draganov', 'Fontaine', 'Garrity', 'Hollis', 'Ivanov', 'Kessler', 'Laurent', 'Mercer', 'Nolan', 'Orsini', 'Pryce', 'Quill', 'Rosso', 'Sorel', 'Thorne', 'Ulrich', 'Valentin', 'Whitlock', 'Zanetti');
 const FAMILIES = ['Moretti', 'Volkov', 'Delacroix', 'Castellano'];
 
 // What the street says about each family, and where they meet a newcomer.
@@ -453,7 +457,7 @@ const EVENTS = [
         ? ok(`One joke, and the whole yard was laughing at ${c.first} instead of you.`, { respect: 4 })
         : yardFight(c, { respect: -3 }, `The joke fell flat. Nobody laughed, and ${c.first} swung first.`)) },
     ] },
-  { id: 'uncle', title: (p, c) => `Uncle ${c.u}`, scene: true, when: () => true, ctx: () => ({ u: pick(FIRST_M), why: pick(UNCLE_WHYS) }),
+  { id: 'uncle', title: (p, c) => `Uncle ${c.u}`, scene: true, when: () => true, ctx: () => ({ u: relativeName('uncle'), why: pick(UNCLE_WHYS) }),
     text: (p, c) => c.why.replace('{u}', c.u), hint: SLING_HINT,
     choices: [{ label: 'Take the shot', run: (p, c) => ({ sling: { scene: 'cans', end: (grade, hits) => uncleEnd(c, grade, hits) } }) }] },
   { id: 'bet', title: 'The Bet', scene: true, when: () => true, ctx: () => ({ why: pick(BET_WHYS) }),
@@ -464,7 +468,7 @@ const EVENTS = [
         ? meh(`"Some of us have better things to do than shoot garbage." Even ${c.first} grins.`, { respect: -1 })
         : bad(`"Chicken," says ${c.first}, and by Monday the whole block is clucking.`, { respect: -5 })) },
     ] },
-  { id: 'windows', title: 'The Corner House', scene: true, when: () => true, ctx: () => ({ o: pick(LAST), why: pick(WINDOW_WHYS) }),
+  { id: 'windows', title: 'The Corner House', scene: true, when: () => true, ctx: () => ({ o: neighborName(), why: pick(WINDOW_WHYS) }),
     text: (p, c) => c.why.replaceAll('{n}', c.first).replaceAll('{o}', c.o), hint: SLING_HINT,
     choices: [
       { label: 'Do it', run: (p, c) => ({ sling: { scene: 'house', end: (grade, hits) => windowsEnd(c, grade, hits) } }) },
