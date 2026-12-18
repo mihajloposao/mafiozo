@@ -19,7 +19,7 @@ function recordScore(p = P) {
 }
 
 // caught = clamp(0.25 + heat/250 + mods, 0.2, 0.8); mods is a plain sum from the caller (protection, bought captain...).
-const caughtChance = (mods = 0) => clamp(0.25 + P.heat / 250 + mods, 0.2, 0.8);
+const caughtChance = (mods = 0) => clamp(tuned('caught', { base: 0.25, perHeat: 1 / 250 }).base + P.heat * tuned('caught', { perHeat: 1 / 250 }).perHeat + mods, 0.2, 0.8);
 
 // ---------- the sentence ladder (03 3.1) ----------
 const SENTENCE_YEARS = [0, 0, 1, 4, 8]; // years per step; step 1 is a fine
@@ -92,7 +92,7 @@ function queueLaw(id, c = {}) { P.pending.push({ id, c: { first: pick(FIRST_M), 
 registerHook('lawTick', () => {
   if (P.age <= 12) return;
   if (P.state === 'prison') return prisonYear();
-  if (P.heat) applyFx({ heat: -(3 + (P.fam && P.fam.rank >= 2 ? 2 : 0)) });
+  if (P.heat) applyFx({ heat: -(tuned('heatCool', 3) + (P.fam && P.fam.rank >= 2 ? 2 : 0)) });
   if (P.age < 13) return;
   const label = lawLabel(P), R = recordScore();
   if (label === 'Wanted') queueLaw('manhunt');

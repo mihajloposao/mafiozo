@@ -65,6 +65,7 @@ function newLife(first, last, gender) {
 
 function newYear() {
   P.done = {};
+  P.big = 0;
   P.log.push({ age: P.age, items: [] });
   if (P.log.length > 100) P.log.shift();
 }

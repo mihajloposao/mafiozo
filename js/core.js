@@ -51,7 +51,8 @@ registerHook('deathCheck', () => {
   if (P.health < hpCap() / 4) P.dieAt -= 0.3;
   P.dieAt = clamp(P.dieAt, 52, 92); // natural death only between 52 and 92 (00 7)
   if (P.age >= Math.round(P.dieAt) && P.age >= 52) {
-    return die(pick(P.state === 'prison' ? CORE_CAUSES.prison : CORE_CAUSES.free)), false;
+    die(pick(P.state === 'prison' ? CORE_CAUSES.prison : CORE_CAUSES.free)); // runYear skips the rest and still saves and renders
+    return;
   }
   const left = Math.round(P.dieAt) - P.age;
   if ([4, 2, 1].includes(left) && !(P.seen.scare || {})[left]) {
@@ -84,7 +85,7 @@ registerHook('bodyTick', () => {
 registerHook('moneyTick', () => {
   if (P.state === 'prison') return; // living cost suspended inside; stakes and wages run at half elsewhere
   const stand = standingNow(P), old = P.age >= 65;
-  let cost = P.age < 22 ? 0 : tuned('livingBase', 500) + tuned('livingPerStanding', 700) * stand - (P.assets.flat ? 200 * stand + 200 : 0);
+  let cost = P.age < 22 ? 0 : tuned('livingBase', 500) + tuned('livingPerStanding', 700) * stand - (P.assets.flat ? 300 * stand + 200 : 0);
   if (old) cost = Math.round(cost / 2); // the old live smaller
   cost = Math.max(0, cost);
   const owed = cost + (P.assets.lawyer ? 3000 : 0) + P.debt; // the lawyer's retainer
@@ -157,7 +158,7 @@ function finalTitle(p = P) {
   if (top.n === 5 && standingNow(p) === 5) return 'the Last ' + base.replace(/^the /, '');
   if (top.n === 5 && p.flags.fallen) return 'the Fallen ' + base.replace(/^the /, '');
   const f = p.flags, cr = p.cause || '';
-  const killed = /shot|killed|beaten|stabbed|ambush|hit/i.test(cr);
+  const killed = /shot|killed|beaten|stabbed|ambush|\bhit\b/i.test(cr);
   const ep = p.age < 21 ? 'the Dead Young' : p.soul <= -60 && top.n >= 3 ? 'the Butcher' : p.soul >= 60 ? 'the Good' : f.rat ? 'the Rat'
     : t.prison >= 10 ? 'the Jailbird' : t.peak >= 1000000 ? 'the Rich' : killed && top.n >= 3 ? 'the Hunted' : p.age >= 80 ? 'the Survivor'
     : top.n <= 1 && p.age < 40 ? 'the Unlucky' : t.places >= 10 ? 'the Landlord' : '';
