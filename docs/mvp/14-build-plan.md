@@ -48,7 +48,7 @@ Goal: 5 to death with a priced adult year, heat label, money, natural death and 
 **B-A**
 - A1 `data.js`, `tune.js`: districts, surnames, `TUNE` from 06, titles, causes (00 7, 8.3).
 - A2 `city.js`: `PLACES` (31 rows), `rollCity()`, `P.known` (07).
-- A3 `minigames.js`: tier tables, `FOES` additions, rooms `kid_yard`, `kid_shop`, `club_back`, `container_yard`, `shop_quiet`, `vault_corridor`, `safehouse`, `school_roof` (P0 per W-B), safe jobs `grandma-tin`, `school-office`, `bank-vault`, `lawyer-files`, memory themes, `mirrorRoom`, `bonus` guard, BFS test (12 P0 table).
+- A3 `minigames.js`: tier tables, `FOES` additions, rooms `kid_yard`, `kid_shop`, `club_back`, `container_yard`, `shop_quiet`, `vault_corridor`, `safehouse`, `school_roof` (P0 per W-B), safe jobs `grandma-tin`, `school-office`, `bank-vault`, `lawyer-files`, memory themes, `mirrorRoom`, BFS test (12 P0 table); the `bonus` crash is already fixed in game.js (wave 0), but every room still carries a `bonus`.
 - A4 `moves.js`: `MOVES` and `crime()` with `gym`, `streets`, `treat`, `lielow`, `pickpocket`, `shoplift`, `mug`, `fightnight`, `holdup`, `breakin` (02 sections 2-3).
 **B-B**
 - B1 `core.js` and Age +1 hooks: `bodyTick` (00 5.4), `moneyTick` (06, `broke` event), `deathCheck` with `dieAt` and three health scares (00 7), `applyEx`, records and `tally`, `P` v2 fields and migration (00 9).
@@ -58,6 +58,7 @@ Goal: 5 to death with a priced adult year, heat label, money, natural death and 
 - B3 year beats: the beat pool and the guaranteed beat at `openYear` (00 3.6) so no year is empty from wave 1.
 - B3 certificate: title, `Remarks` verdict, records table, "Not yet tried" line, hall written at death (13 section 9, 00 8).
 **Acceptance (`--report`, 300 lives, fixed seed)**
+Wave-1 bot (used by `--report` and `DEBUG.runYears` until later waves extend it): each year one random affordable move, plus a Big move from age 17, and `lielow` whenever heat is 40 or more. A life still alive at age 110 counts as a `deathCheck` failure.
 1. 0 page errors; all lives end in death.
 2. 100% of natural deaths at age 52-92; at least 80% of lives reach 18.
 3. Scenario (`DEBUG.runYears`): age 25, 40 years with a bot: money never negative, `broke` fires in some bots, a certificate with a title renders.
