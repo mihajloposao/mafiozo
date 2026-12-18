@@ -3,10 +3,11 @@
 // Effect keys: money, health, str, smarts, respect, heat.
 
 const CITY = 'Velmora City';
-const DISTRICTS = ['the Narrows', 'Old Quay', 'Southside', 'Harbor Heights', 'Crown Hill', 'Saltmarsh'];
+const DISTRICTS = ['the Narrows', 'Old Quay', 'Southside', 'Harbor Heights', 'Crown Hill', 'Saltmarsh', 'the Strip'];
 const FIRST_M = ['Marco', 'Luca', 'Vito', 'Dante', 'Nico', 'Sal', 'Tony', 'Enzo', 'Ray', 'Frankie', 'Leo', 'Johnny', 'Danny', 'Stefan', 'Milan', 'Victor'];
 const FIRST_F = ['Gia', 'Lena', 'Rosa', 'Mia', 'Carla', 'Nina', 'Sofia', 'Vera', 'Tess', 'Angela', 'Mara', 'Lucia', 'Jess', 'Ana', 'Dina', 'Kat'];
-const LAST = ['Russo', 'Marino', 'Costa', 'Moretti', 'Novak', 'Keane', 'Volkov', 'Esposito', 'Brennan', 'Lombardi', 'Petrov', 'Calloway', 'DeLuca', 'Hart', 'Vance', 'Rinaldi'];
+// Moretti, Volkov, Delacroix and Castellano are reserved for the families: no player or person carries them.
+const LAST = ['Russo', 'Marino', 'Costa', 'Novak', 'Keane', 'Esposito', 'Brennan', 'Lombardi', 'Petrov', 'Calloway', 'DeLuca', 'Hart', 'Vance', 'Rinaldi', 'Bianchi', 'Sokolov', 'Ferrara', 'Doyle'];
 const FAMILIES = ['Moretti', 'Volkov', 'Delacroix', 'Castellano'];
 
 // What the street says about each family, and where they meet a newcomer.
@@ -19,6 +20,14 @@ const FAMILY_INFO = {
 // Any family can test you with any of these (event ids), picked at random each try.
 const FAMILY_TESTS = ['ring', 'sneak', 'safe', 'collect'];
 const clan = f => (f === 'Delacroix' ? 'Delacroix' : `${f}s`); // the Morettis, but the Delacroix
+// Family numbers (04 section 6): cut = share of your takings the boss keeps, wageMul/trustMul scale wage and trust gains,
+// setupMul the chance of a set-up, protect = share of a protected place's takings, jobs = job kinds it likes.
+const FAMILIES_DATA = {
+  Moretti: { cut: 0.20, wageMul: 1, trustMul: 0.8, setupMul: 0.5, protect: 0.15, jobs: ['sneak', 'pickup', 'quiet'], perk: 'hide' },
+  Volkov: { cut: 0.25, wageMul: 0.9, trustMul: 1.1, setupMul: 1, protect: 0.12, jobs: ['ring', 'muscle', 'enforce'], perk: 'gym' },
+  Delacroix: { cut: 0.30, wageMul: 1.25, trustMul: 0.9, setupMul: 1.5, protect: 0.18, jobs: ['safe', 'insurance', 'ledger'], perk: 'lawyer' },
+  Castellano: { cut: 0.35, wageMul: 1.5, trustMul: 1, setupMul: 1.2, protect: 0.20, jobs: ['memory', 'collect', 'casino'], perk: 'cash' },
+};
 const FAM_RANKS = ['Associate', 'Soldier', 'Capo', 'Underboss', 'Don'];
 
 // The ring test. Venue and opponent change every time.
