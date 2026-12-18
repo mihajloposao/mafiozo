@@ -48,7 +48,11 @@ function newLife(first, last, gender) {
   ensureV2(P);
   newYear();
   note(`You were born in ${CITY}, in ${P.district}. It's a ${gender === 'M' ? 'boy' : 'girl'}.`);
-  note(pick(PARENTS));
+  const pi = rnd(0, PARENTS.length - 1);
+  note(PARENTS[pi]);
+  if (typeof rollCity === 'function') rollCity();
+  const pt = typeof applyParents === 'function' ? applyParents(pi) : null;
+  if (pt) note(pt);
   [...new Set([pick(KID_MEMORIES), pick(KID_MEMORIES)])].forEach(t => note(t)); // a couple of early memories
   P.age = 5; // life starts in earnest at five, with the first challenge
   newYear();
@@ -1508,7 +1512,7 @@ function placesFor(m) {
 // Tap on a move: charge, count, run. Returns the outcome (headless callers use it; the UI plays it).
 function startMove(id, placeId, personId) {
   const m = MOVES.find(x => x.id === id);
-  if (!m || !moveStatus(m).ok) return null;
+  if (!m || !moveShown(m) || !moveStatus(m).ok) return null;
   const c = makeCtx({ ctx: m.ctx });
   if (m.pick && personId == null && !HEADLESS) { // a move that acts on a known person asks which one
     const who = m.pick();

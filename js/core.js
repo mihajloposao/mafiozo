@@ -49,11 +49,9 @@ registerHook('deathCheck', () => {
   if (P.heat >= 70) P.dieAt -= 0.5;
   if (P.state === 'prison') P.dieAt -= 0.5;
   if (P.health < hpCap() / 4) P.dieAt -= 0.3;
-  P.dieAt = clamp(P.dieAt, 40, 99);
+  P.dieAt = clamp(P.dieAt, 52, 92); // natural death only between 52 and 92 (00 7)
   if (P.age >= Math.round(P.dieAt) && P.age >= 52) {
-    const causes = (typeof NATURAL_CAUSES !== 'undefined' && NATURAL_CAUSES) || CORE_CAUSES;
-    const list = Array.isArray(causes) ? causes : (P.state === 'prison' && causes.prison) || causes.free || CORE_CAUSES;
-    return die(pick(list)), false;
+    return die(pick(P.state === 'prison' ? CORE_CAUSES.prison : CORE_CAUSES.free)), false;
   }
   const left = Math.round(P.dieAt) - P.age;
   if ([4, 2, 1].includes(left) && !(P.seen.scare || {})[left]) {
@@ -61,7 +59,11 @@ registerHook('deathCheck', () => {
     P.pending.push({ id: 'scare', c: makeCtx(EVENTS.find(e => e.id === 'scare'), { left }) });
   }
 });
-const CORE_CAUSES = ['Died peacefully in bed', 'Heart gave out in the night', 'Passed away after a short illness', 'Died in an armchair with the radio on'];
+// Natural causes live here (core.js owns them); tune.js need not define NATURAL_CAUSES.
+const CORE_CAUSES = {
+  free: ['Died peacefully in bed', 'Heart gave out in the night', 'Passed away after a short illness', 'Died in an armchair with the radio on', 'Heart failure on the stairs', 'Pneumonia, after a hard winter', 'Went to sleep and did not wake', 'Died at the kitchen table over a crossword'],
+  prison: ['Died in the Saltmarsh infirmary', 'Heart gave out in a cell', 'Died of pneumonia behind the wall', 'Passed away in the prison hospital, unvisited'],
+};
 
 registerHook('bodyTick', () => {
   const a = P.age, notes = [];
@@ -81,15 +83,21 @@ registerHook('bodyTick', () => {
 // Income and upkeep (06 1): living cost from 22; a shortfall becomes the 'broke' event instead of vanishing.
 registerHook('moneyTick', () => {
   if (P.state === 'prison') return; // living cost suspended inside; stakes and wages run at half elsewhere
-  const cost = P.age < 22 ? 0 : tuned('livingBase', 500) + tuned('livingPerStanding', 700) * standingNow(P) - (P.assets.flat ? 200 * standingNow(P) + 200 : 0);
-  const owed = Math.max(0, cost) + (P.assets.lawyer ? 3000 : 0) + P.debt; // the lawyer's retainer
+  const stand = standingNow(P), old = P.age >= 65;
+  let cost = P.age < 22 ? 0 : tuned('livingBase', 500) + tuned('livingPerStanding', 700) * stand - (P.assets.flat ? 200 * stand + 200 : 0);
+  if (old) cost = Math.round(cost / 2); // the old live smaller
+  cost = Math.max(0, cost);
+  const owed = cost + (P.assets.lawyer ? 3000 : 0) + P.debt; // the lawyer's retainer
   if (!owed) return;
   if (P.money >= owed) { P.money -= owed; P.debt = 0; if (cost) note(`Rent, food and the usual: ${cash(owed)}.`, ''); return; }
-  P.debt = owed - P.money;
-  const paid = P.money;
+  const first = P.debt === 0, paid = P.money, cap = 3000 + 3 * cost; // debt stops growing at a cap
+  P.debt = Math.min(owed - P.money, cap);
   P.money = 0;
-  note(paid ? `You paid ${cash(paid)} of the ${cash(owed)} you owe. The rest is waiting.` : `You owe ${cash(owed)} and have nothing.`, 'bad');
-  P.pending.push({ id: 'broke', c: makeCtx(EVENTS.find(e => e.id === 'broke')) });
+  note(paid ? `You paid ${cash(paid)} of the ${cash(owed)} you owe. The rest is waiting.` : `You owe ${cash(P.debt)} and have nothing.`, 'bad');
+  if (first || P.age - (P.seen.broke == null ? -9 : P.seen.broke) >= 6) { // a meaningful event, not a yearly loop
+    P.seen.broke = P.age;
+    P.pending.push({ id: 'broke', c: makeCtx(EVENTS.find(e => e.id === 'broke')) });
+  }
 });
 
 // ---------- extras on outcomes (00 9.2) ----------
@@ -99,7 +107,7 @@ function applyEx(ex) {
   if (ex.op && typeof shift === 'function') for (const [id, n] of Object.entries(ex.op)) shift(id, n);
   for (const r of ex.rec || []) (P.dossiers[r.inst || 'criminal'] = P.dossiers[r.inst || 'criminal'] || []).push({ year: P.born + P.age, age: P.age, weight: 1, inst: 'criminal', ...r });
   if (ex.scar) { P.scars += ex.scar; P.dieAt -= ex.scar / 5; P.health = Math.min(P.health, hpCap()); }
-  if (ex.fate) P.dieAt += ex.fate;
+  if (ex.fate) P.dieAt = clamp(P.dieAt + ex.fate, 52, 92);
   if (ex.dir) P.dir = ex.dir;
   if (ex.standing) setStanding(P.standing + ex.standing);
   if (ex.flag) Object.assign(P.flags, ex.flag);
