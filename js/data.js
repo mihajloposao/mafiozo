@@ -63,6 +63,21 @@ const PARENTS = [
   'Your father drives a cab and says he has "friends downtown." Your mother says nothing.',
   'You were raised by your grandmother above her bakery on Crown Hill.',
 ];
+// One small bonus per parents card (00 5.5), same order as PARENTS; applied once at age 5 by applyParents(index).
+const PARENT_BONUS = [
+  { fx: { str: 3 }, text: 'Boat grease under your nails: strength +3.' },
+  { fx: { money: 150 }, text: 'A drawer of laundromat cash: $150.' },
+  { fx: { respect: 2 }, flag: { knowsFamilies: true }, text: '"Friends downtown" know your name: respect +2.' },
+  { fx: { soul: 5 }, flag: { grandmaRegen: true }, text: 'Grandmother\'s bakery taught you right from wrong: soul +5.' },
+];
+function applyParents(i) {
+  const b = PARENT_BONUS[i];
+  if (!b || !P) return null;
+  P.origin = { parents: i };
+  if (b.flag) Object.assign(P.flags = P.flags || {}, b.flag);
+  applyFx(b.fx);
+  return b.text;
+}
 
 // Respect titles, lowest first.
 // Early-childhood memories for the 'Born' block at the start of a life.
