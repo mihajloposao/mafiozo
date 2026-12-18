@@ -257,7 +257,7 @@ function eventSheet(ev, out) {
 // Punch against Grapple: both land. Where the needle is grades your timing for every move, blocks included.
 // Strength sets your hit power and zone size, HP (the health stat) your fight points, smarts can reveal the next move;
 // lost stamina makes the needle faster and the zones narrower.
-const MOVES = { punch: 'Punch', block: 'Block', grapple: 'Grapple' };
+const FIGHT_MOVES = { punch: 'Punch', block: 'Block', grapple: 'Grapple' };
 const TELLS = { punch: 'pulls a fist back', block: 'raises both arms', grapple: 'crouches low, arms wide' };
 const COUNTER = { punch: 'block', grapple: 'punch', block: 'grapple' }; // the best answer to each move (test room reads)
 const COST = { punch: 25, grapple: 30, block: 0, flee: 0 }; // stamina a move costs the one who makes it
@@ -317,7 +317,7 @@ function fightMenu() {
   showModal(fightCard(`<div class="tellbox">${F.last ? `<p class="last">${esc(F.last)}</p>` : ''}<p class="tell">${esc(tell)}</p></div>
     <div class="timing"><div class="track"><i class="solid" style="left:${x}%;width:${solid}%"></i><i class="perfect" style="left:${F.zone.px}%;width:${perfect}%"></i><b id="needle"></b></div>
       <div class="zl" aria-hidden="true"><span style="left:${lab(sloppy)}%">Sloppy</span><span class="p" style="left:${lab(F.zone.px + perfect / 2)}%">Perfect</span><i style="left:${x}%;width:${solid}%"></i><span class="s" style="left:${lab(x + solid / 2)}%">Solid</span></div></div>
-    <div class="moves">${Object.entries(MOVES).map(([k, v]) => `<button class="mv" data-move="${k}">${v}<small>${k === 'block' ? '+15' : `−${COST[k]}`} stamina</small></button>`).join('')}</div>
+    <div class="moves">${Object.entries(FIGHT_MOVES).map(([k, v]) => `<button class="mv" data-move="${k}">${v}<small>${k === 'block' ? '+15' : `−${COST[k]}`} stamina</small></button>`).join('')}</div>
     <button class="walk" data-do="flee">Run for it</button>
     <p class="mg-rules">Tap a move while the needle is in the bright zone. It crosses only once: hesitate and the hit lands unopposed.<br>Punch hits hardest, Block stops it · Grapple hits softer, breaks Block and drains stamina · Punch and Grapple both land<br>Timing counts for every move. Only a clean block gets stamina back; the less stamina, the faster the needle and the narrower the zones.${F.v2 ? '<br>A tell can be a feint, and fighters punish a move you keep repeating.' : ''}</p>`), 'mgo');
   const sweep = () => {
@@ -395,7 +395,7 @@ function hitRound({ dealt = 0, took = 0, text, mine = null, label = '', flabel =
   F.ended = F.them <= 0 ? 'win' : F.you <= 0 ? 'lose' : null;
   const c = F.clash, name = cap(F.foe.name);
   const GRADE = { 'Perfect!': 'good', 'Solid.': 'plain', 'Sloppy.': 'bad', 'Too slow.': 'bad' }; // a timing grade is a stamp
-  const side = (who, move, note, cls = '') => `<div class="${cls}"><small>${esc(who)}</small><b>${move ? MOVES[move] || 'Ran' : 'Nothing'}</b>${note ? `<em class="stamp ${GRADE[note] || ''}">${esc(note.replace(/[.!]$/, ''))}</em>` : ''}</div>`;
+  const side = (who, move, note, cls = '') => `<div class="${cls}"><small>${esc(who)}</small><b>${move ? FIGHT_MOVES[move] || 'Ran' : 'Nothing'}</b>${note ? `<em class="stamp ${GRADE[note] || ''}">${esc(note.replace(/[.!]$/, ''))}</em>` : ''}</div>`;
   const dmg = (label, n, cls) => `<div class="lead"><span>${label}</span><i></i><b class="${n ? cls : 'mute'}">${n ? `−${n}` : '0'}</b></div>`;
   showModal(fightCard(`<section class="report"><h3 class="rule-h">Incident report · Round ${F.round}</h3>
       <div class="clash">${side('You', c.mine, c.label)}<span>vs</span>${side(name, c.theirs, c.flabel, 'r')}</div>
@@ -439,14 +439,14 @@ function endFight(kind) {
 // New rules (fight test room for now): fighters punish a move you keep repeating and sometimes fake their tell,
 // more often the more you blindly follow their tells. Smarts make tells show up more often and feints rarer.
 function foeThinks() {
-  const recent = F.hist.slice(-3), fav = Object.keys(MOVES).find(m => recent.filter(x => x === m).length >= 2);
+  const recent = F.hist.slice(-3), fav = Object.keys(FIGHT_MOVES).find(m => recent.filter(x => x === m).length >= 2);
   F.learned = !!fav && chance(F.foe.learn || 0.4);
   if (F.learned) F.next = COUNTER[fav];
   F.feint = false;
   F.shown = null;
   if (chance((F.foe.read ?? 0.7) * (0.7 + P.smarts / 333))) {
     F.feint = chance(Math.min(0.8, (F.foe.feint || 0.15) * (1 + F.reads) * (1 - P.smarts / 200)));
-    F.shown = F.feint ? pick(Object.keys(MOVES).filter(m => m !== F.next)) : F.next;
+    F.shown = F.feint ? pick(Object.keys(FIGHT_MOVES).filter(m => m !== F.next)) : F.next;
   }
 }
 
