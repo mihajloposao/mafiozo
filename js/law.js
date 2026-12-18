@@ -70,7 +70,7 @@ function sentence(c, o = {}) {
 function sentenceTerm(c, st, plea, lead) {
   const years = P.age < 18 ? 1 : SENTENCE_YEARS[st];
   enterPrison(years);
-  return bad(`${lead}${years === 1 ? 'One year' : `${years} years`} ${P.age < 18 ? 'in juvenile hall' : 'at Saltmarsh'}. The judge wishes you a productive stay.`, { ...plea }, '');
+  return { ...bad(`${lead}${years === 1 ? 'One year' : `${years} years`} ${P.age < 18 ? 'in juvenile hall' : 'at Saltmarsh'}. The judge wishes you a productive stay.`, { ...plea }, ''), tone: 'arrested' };
 }
 
 // ---------- prison (03 5) ----------
@@ -84,7 +84,7 @@ function release(early) {
   applyFx({ respect: Math.min(8, yrs), soul: -Math.floor(yrs / 2), heat: -Math.max(0, P.heat - 30) });
   P.state = 'free'; P.prison = null;
   if (early) P.flags.probation = P.age + 2;
-  note(`Out after ${plural(yrs, 'year')}${early ? ' on parole' : ''}. The city looks the same. It is not waiting for you.`, 'good');
+  note(`Out after ${plural(yrs, 'year')}${early ? ' on parole' : ''}. The city looks the same. It is not waiting for you.`, 'released');
 }
 
 // ---------- Age +1: cooling, pressure, the prison year (03 1.2, 4, 5.1) ----------

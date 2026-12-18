@@ -477,3 +477,10 @@ label, legend { font: 400 12px/1 var(--f-type); letter-spacing: .16em; text-tran
 .cert .recs .new { margin-left: 6px; padding: 1px 4px; border: 1.5px solid currentColor; border-radius: 2px; font: 400 9px/1 var(--f-type); letter-spacing: .14em; text-transform: uppercase; color: var(--red); transform: rotate(-4deg); display: inline-block; }
 .cert .notyet, .cert .best { margin: 8px 0 0; font: 400 12.5px/1.5 var(--f-body); opacity: .8; }
 .dead .row2 { display: flex; gap: var(--sp-3); margin-top: var(--sp-3); }
+.recap { margin: 0 0 var(--sp-3); font: 400 12.5px/1.4 var(--f-body); color: var(--cream-3); font-style: italic; }
+.goal { display: block; width: calc(100% - 28px); margin: 6px 14px 0; min-height: 44px; padding: 0 12px; text-align: left; border: 1px dashed var(--rule); border-radius: var(--r-1); background: transparent; color: var(--cream-2); font: 400 13.5px/1.3 var(--f-body); }
+.goal:disabled { opacity: .7; }
+.tab.inmate span { color: var(--red); letter-spacing: .2em; }
+.stamp.arrested { color: var(--red); }
+.stamp.released { color: var(--green); }
+.stamp.entry { color: var(--cream); }
