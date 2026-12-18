@@ -1640,7 +1640,7 @@ function render(opt = {}) {
     <section class="stats" aria-label="Stats">${statGrid(opt.moved, '', true)}</section>
     <nav class="nav">
       <button data-sheet="activities">Activities</button>
-      <button data-sheet="crime"${P.age < 14 ? ' disabled' : ''}>Crime</button>
+      <button data-sheet="crime">Crime</button>
       <button data-sheet="life">Profile</button>
       <button class="age" data-do="age">${P.pending.length ? 'Next' : 'Age +1'}</button>
     </nav>`;
