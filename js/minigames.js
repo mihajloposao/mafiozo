@@ -51,7 +51,7 @@ function gradeOf(game, result, extra) {
   switch (game) {
     case 'fight': return result === 'win' ? ((extra && extra.taken < extra.youMax / 3) ? 'great' : 'ok') : result === 'flee' ? 'flee' : 'bad';
     case 'sneak': return result === 'win' ? 'great' : result === 'loud' ? 'ok' : 'bad';
-    case 'safe': return result === 'open' ? (extra === 1 || extra === 3 ? 'great' : 'ok') : 'bad'; // tries 3 left = clean (as built: tries === 3)
+    case 'safe': return result === 'open' ? (extra === 3 ? 'great' : 'ok') : 'bad'; // tries 3 left = clean (as built: tries === 3)
     case 'memory': { const goal = extra && extra.goal, taken = extra && extra.taken != null ? extra.taken : extra; return result === 'all' ? 'great' : goal && taken >= 0.6 * goal ? 'ok' : 'bad'; }
     case 'sling': return result;
     case 'run': return result === 'first' ? 'great' : result === 'close' ? 'ok' : 'bad';

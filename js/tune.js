@@ -4,7 +4,7 @@
 
 const TUNE = {
   bigSlots: 2, trainCap: 70, dieMean: 74, dieSd: 7, dieMin: 52, dieMax: 92,
-  livingFrom: 22, living: { base: 500, perStanding: 700 }, // per year (06 section 1); a flat lowers it (02)
+  livingFrom: 22, livingBase: 500, livingPerStanding: 700, // per year (06 section 1); core.js reads these two keys through tuned()
   wage: [4000, 9000, 24000, 60000], // family wage by rank, times FAMILIES_DATA.wageMul
   placePayUnit: 1500, racketUnit: 500, stakeCost: 2500, stakeReturn: 350, crewWage: 3000, retainer: 3000,
   soloLoot: 1.25, // x on loot when not in a family
@@ -24,7 +24,7 @@ const TUNE = {
 const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const placePay = tier => TUNE.placePayUnit * tier * tier; // what a place pays its protector a year
 const racket = tier => TUNE.racketUnit * tier;
-const livingCost = (age, standing, flat) => (age < TUNE.livingFrom ? 0 : Math.max(0, TUNE.living.base + TUNE.living.perStanding * standing - (flat ? 200 + 300 * standing : 0)));
+const livingCost = (age, standing, flat) => (age < TUNE.livingFrom ? 0 : Math.max(0, TUNE.livingBase + TUNE.livingPerStanding * standing - (flat ? 200 + 300 * standing : 0)));
 const wageFor = (rank, fam) => Math.round(TUNE.wage[Math.min(rank, TUNE.wage.length - 1)] * ((FAMILIES_DATA[fam] || {}).wageMul || 1));
 
 // The street's word for your respect (00 4.2). tierOf(respect) -> { name, min }
@@ -34,48 +34,7 @@ const RESPECT_TIERS = [
 ];
 const respectTier = r => RESPECT_TIERS.reduce((t, x) => (r >= x.min ? x : t), RESPECT_TIERS[0]);
 
-// Final title (00 8.3): base by [top.dir][top.n]; 'none' and 'solo' share a row.
-const FINAL_BASE = {
-  solo: ['the Nobody', 'the Small-timer', 'the Hustler', 'the Operator', 'the Outlaw', 'the Ghost of Velmora'],
-  inside: ['the Nobody', 'the Errand Boy', 'the Soldier', 'the Capo', 'the Underboss', 'the Don'],
-  own: ['the Nobody', 'the Gang of Three', 'the Street Boss', 'the Gang Boss', 'the Family Head', 'the Don of Velmora'],
-};
-FINAL_BASE.none = FINAL_BASE.solo;
-// First matching epithet wins (00 8.3). Each test reads the finished life: p = P, top = P.tally.top.
-const FINAL_EPITHET = [
-  { name: 'the Dead Young', test: p => p.age < 21 },
-  { name: 'the Butcher', test: p => p.soul <= -60 && (p.tally.top || {}).n >= 3 },
-  { name: 'the Good', test: p => p.soul >= 60 },
-  { name: 'the Rat', test: p => !!(p.flags || {}).rat },
-  { name: 'the Jailbird', test: p => (p.tally.prison || 0) >= 10 },
-  { name: 'the Rich', test: p => (p.tally.peak || 0) >= 1000000 },
-  { name: 'the Hunted', test: p => !!(p.flags || {}).killed && (p.tally.top || {}).n >= 3 },
-  { name: 'the Survivor', test: p => p.age >= 80 },
-  { name: 'the Unlucky', test: p => ((p.tally.top || {}).n || 0) <= 1 && p.age < 40 },
-  { name: 'the Landlord', test: p => (p.tally.places || 0) >= 10 },
-];
-// finalTitle(p): "the Last Don", "the Fallen Capo" style per 00 8.3.
-function finalTitle(p) {
-  const top = (p.tally && p.tally.top) || { n: 0, dir: 'none' }, bases = FINAL_BASE[top.dir] || FINAL_BASE.solo, base = bases[Math.min(top.n || 0, 5)];
-  if (top.n >= 5 && p.standing >= 5) return base.replace('the ', 'the Last ');
-  if ((p.flags || {}).fallen) return base.replace('the ', 'the Fallen ');
-  const e = FINAL_EPITHET.find(x => { try { return x.test(p); } catch (err) { return false; } });
-  return e ? `${e.name} ${base.replace(/^the /, '')}` : base;
-}
-
-// Natural death causes, written without pronouns (11 section 7). A prison variant is used when P.state is 'prison'.
-const NATURAL_CAUSES = [
-  'Heart gave out during a card game. Held a pair of aces.',
-  'Passed in bed. Nobody was surprised, least of all the doctor.',
-  'Choked on an olive at a wedding. The olive was the one thing nobody saw coming.',
-  'Pneumonia, in a cheap apartment, with a good cigar.',
-  'A stroke at the barber\'s, mid-sentence.',
-  'Peacefully, in the garden, over the last of the tomatoes.',
-  'Slipped away during the second act of an opera. The first act was worse.',
-  'Heart stopped on the stairs of the Crown Hill church, one step short of confession.',
-  'Old age, which finally won a case nobody else could.',
-];
-const NATURAL_CAUSES_PRISON = ['Died in Saltmarsh Penitentiary, in the library, of a book that was overdue.', 'Died in a Saltmarsh cell. The warden sent flowers, which was a first.'];
+// Final titles, epithets and natural causes live in core.js (TITLE_BASE, CORE_CAUSES; B-B): not declared here.
 
 // Names for an own organization (05 3.1).
 const ORG_NAMES = ['The Narrows Boys', 'Quay Street Syndicate', 'The Saltmarsh Union', 'The Southside Crew', 'Crown Hill Associates', 'The Strip Collective', 'Heights Holdings', 'The Iron Harbor Gang'];
