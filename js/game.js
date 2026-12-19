@@ -1,6 +1,7 @@
 // Mafiozo – engine and UI. Game content (crimes, events, names) lives in data.js.
 
-const SAVE_KEY = 'mafiozo.save.v1';
+const SAVE_KEY = 'mafiozo.save.v2';
+const SAVE_VERSION = 2; // bump with SAVE_KEY when the shape changes; the old key is left alone in storage
 const STATS = [['health', 'HP'], ['str', 'Strength'], ['smarts', 'Smarts'], ['respect', 'Respect'], ['heat', 'Heat'], ['soul', 'Soul']]; // soul runs -100 (evil) to +100 (good)
 const LABEL = Object.fromEntries(STATS);
 let P = null; // the life being played, saved after every change
@@ -18,7 +19,7 @@ function childHp() {
     if (v >= 1 && v <= 35) return v;
   }
 }
-const hpMax = () => (P.age <= 12 ? 35 : 100); // HP (the health stat) is capped at 35 in childhood, 100 later
+const hpMax = () => hpCap(); // the cap by age and scars (core.js)
 const cash = n => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('en-US');
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const esc = s => String(s).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
@@ -30,9 +31,9 @@ const mmss = s => { const t = Math.max(0, Math.ceil(s)); return `${Math.floor(t 
 const seal = (fam, gold, size = '') => `<span class="seal ${size}${gold ? ' gold' : ''}" aria-hidden="true"><span>${esc(fam[0])}</span></span>`;
 
 // An outcome: a line for the life log, stat effects, and the cause of death if it kills you.
-const ok = (text, fx = {}, cause) => ({ text, fx, cause, tone: 'good' });
-const bad = (text, fx = {}, cause) => ({ text, fx, cause, tone: 'bad' });
-const meh = (text, fx = {}, cause) => ({ text, fx, cause, tone: '' });
+const ok = (text, fx = {}, cause, ex) => ({ text, fx, cause, ex, tone: 'good' });
+const bad = (text, fx = {}, cause, ex) => ({ text, fx, cause, ex, tone: 'bad' });
+const meh = (text, fx = {}, cause, ex) => ({ text, fx, cause, ex, tone: '' });
 
 const rank = p => (p.fam ? `${FAM_RANKS[p.fam.rank]}, ${p.fam.name} family` : '');
 
@@ -41,16 +42,22 @@ const rank = p => (p.fam ? `${FAM_RANKS[p.fam.rank]}, ${p.fam.name} family` : ''
 function newLife(first, last, gender) {
   P = {
     first, last, gender, age: 0, born: new Date().getFullYear() - 5, district: pick(DISTRICTS),
-    money: 0, health: childHp(), str: rnd(5, 20), smarts: rnd(15, 90), respect: 0, heat: 0, soul: 0,
+    money: 0, health: childHp(), str: rnd(5, 20), smarts: smartsDraw(), respect: 0, heat: 0, soul: 0,
     alive: true, cause: '', done: {}, pending: [], tally: { peak: 0 }, log: [],
   };
+  ensureV2(P);
   newYear();
   note(`You were born in ${CITY}, in ${P.district}. It's a ${gender === 'M' ? 'boy' : 'girl'}.`);
-  note(pick(PARENTS));
+  const pi = rnd(0, PARENTS.length - 1);
+  note(PARENTS[pi]);
+  if (typeof rollCity === 'function') rollCity();
+  const pt = typeof applyParents === 'function' ? applyParents(pi) : null;
+  if (pt) note(pt);
   [...new Set([pick(KID_MEMORIES), pick(KID_MEMORIES)])].forEach(t => note(t)); // a couple of early memories
   P.age = 5; // life starts in earnest at five, with the first challenge
   newYear();
-  queueChallenge();
+  queueYear();
+  if (HEADLESS) return;
   save();
   render();
   nextEvent();
@@ -58,6 +65,7 @@ function newLife(first, last, gender) {
 
 function newYear() {
   P.done = {};
+  P.big = 0;
   P.log.push({ age: P.age, items: [] });
   if (P.log.length > 100) P.log.shift();
 }
@@ -82,7 +90,7 @@ function applyFx(fx = {}) {
       if (d) parts.push(`${LABEL[k]} ${d > 0 ? '+' : ''}${d}`);
     }
   }
-  P.tally.peak = Math.max(P.tally.peak, P.money);
+  recordTick();
   return parts.join(' · ');
 }
 
@@ -91,27 +99,44 @@ function die(cause) {
   P.cause = cause;
   P.pending = [];
   note(`You died at ${P.age}. ${cause}.`, 'bad');
+  P.flags.beat = hallWrite(P); // the certificate marks records this life beat
 }
 
 function save() {
+  if (P) P.v = SAVE_VERSION;
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(P)); } catch (e) { /* storage blocked: play without saving */ }
 }
 
+// The one place a stored life is checked: returns a usable life, or null (a new life starts). Older versions are reset here;
+// when v3 comes, convert v2 in this function instead.
+function migrate(s) {
+  if (!s || typeof s !== 'object' || s.v !== SAVE_VERSION || typeof s.age !== 'number' || !Array.isArray(s.log) || !Array.isArray(s.pending)) return null;
+  if (s.str == null) s.str = 20;
+  if (s.soul == null) s.soul = 0;
+  return ensureV2(s);
+}
+
 function load() {
-  try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
+  try { return migrate(JSON.parse(localStorage.getItem(SAVE_KEY))); } catch (e) { return null; }
 }
 
 // ---------- families ----------
 
 function joinFamily(name, text, fx = {}) {
-  P.fam = { name, rank: 0 };
+  P.fam = { name, rank: 0 }; // famInit (families.js) fills the rest at the next hook; set P.flags.offerJoin first when joining by an offer (trust 20)
   return ok(`${text} You are now an Associate of the ${name} family.`, { respect: 5, ...fx });
 }
+
+// An event may run only while its `when(p)` holds (events without one always may).
+const eventOk = e => !!e && (typeof e.when !== 'function' || !!e.when(P));
 
 // Starts a random test for that family right away.
 function seekFamily(name) {
   closeSheet();
-  const kind = pick(FAMILY_TESTS), e = EVENTS.find(x => x.id === kind);
+  const tests = FAMILY_TESTS.filter(k => eventOk(EVENTS.find(x => x.id === k)));
+  if (!tests.length) return render();
+  const kind = pick(tests), e = EVENTS.find(x => x.id === kind);
+  P.seekTry = { fam: name, age: P.age };
   P.pending.unshift({ id: e.id, c: makeCtx(e, { fam: name }) });
   save();
   nextEvent();
@@ -119,24 +144,43 @@ function seekFamily(name) {
 
 // ---------- years and events ----------
 
-function ageUp() {
-  if (!P.alive) return render();
-  if (P.pending.length) return nextEvent();
-  P.age++;
-  newYear();
-  const hp = P.health;
-  applyFx({ health: rnd(0, 5) }); // agreed: HP grows by itself 0-5 a year, up to the age cap; nothing else changes by itself
-  queueChallenge();
+// Age +1 runs YEAR_ORDER (registry.js, 00-core 3.4); every function registered for a step runs in load order.
+// A hook returning false stops the year (pendingGuard does, while an event waits). After a death only saveAndRender still runs.
+// YEAR holds what the hooks share during one run: hp0 (HP before the year, for the flash on the stat grid).
+let HEADLESS = false; // DEBUG.runYears plays without the UI
+const YEAR = { hp0: 0 };
+
+function runYear() {
+  YEAR.hp0 = P.health;
+  for (const name of YEAR_ORDER) {
+    if (!P.alive && name !== 'saveAndRender') continue;
+    for (const fn of YEAR_HOOKS[name] || []) if (fn() === false) return false;
+  }
+  return true;
+}
+
+registerHook('pendingGuard', () => {
+  if (!P.alive) { if (!HEADLESS) render(); return false; }
+  if (P.pending.length) { if (!HEADLESS) nextEvent(); return false; }
+});
+registerHook('ageStep', () => { P.age++; newYear(); });
+registerHook('openYear', () => queueYear());
+// The year's opening challenge: events-childhood.js draws it (ages 5-17); the old random pick stays as a fallback.
+function queueYear() { if (typeof drawYear === 'function') P.pending.unshift(...drawYear()); else queueChallenge(); }
+registerHook('saveAndRender', () => {
+  if (HEADLESS) return;
   save();
-  render({ fresh: true, moved: { health: P.health - hp } }); // the new age flips in, the year's heading types itself
+  render({ fresh: true, moved: { health: P.health - YEAR.hp0 } }); // the new age flips in, the year's heading types itself
   const age = P.age;
   setTimeout(() => { if (P && P.alive && P.age === age && modal.hidden && sheet.hidden) nextEvent(); }, 520);
-}
+});
+
+function ageUp() { UI.recap = false; runYear(); }
 
 // The yearly challenge: first a minigame that fits the age (never the same one twice in a row when there is a
 // choice), then one of its stories, so every minigame comes up equally often however many stories it has.
 function queueChallenge() {
-  const fits = CHALLENGES.filter(c => P.age >= c.min && P.age <= c.max), games = [...new Set(fits.map(c => c.game))];
+  const fits = CHALLENGES.filter(c => P.age >= c.min && P.age <= c.max && eventOk(EVENTS.find(x => x.id === c.id))), games = [...new Set(fits.map(c => c.game))];
   const fresh = games.filter(g => g !== P.lastGame), game = pick(fresh.length ? fresh : games);
   if (!game) return;
   P.lastGame = game;
@@ -159,7 +203,7 @@ function nextEvent() {
   while (P.pending.length) {
     const { id, c } = P.pending[0];
     const e = EVENTS.find(x => x.id === id);
-    if (!e) { P.pending.shift(); continue; }
+    if (!eventOk(e)) { P.pending.shift(); continue; } // gone from the game, or its when(p) no longer holds
     if (e.auto) { P.pending.shift(); EV = evOf(e, c); return resolve(e.auto(P, c), EV.title); }
     return showEvent(e, c);
   }
@@ -169,11 +213,11 @@ function nextEvent() {
 // can show the family's seal.
 let EV = null;
 const COLLECT_NIGHT = ['debtor', 'sweep', 'handover'];
-const evOf = (e, c) => ({ title: titleOf(e, c), kicker: `Age ${P.age} · Event`,
+const evOf = (e, c) => ({ title: titleOf(e, c), kicker: e.kicker ? `Age ${P.age} · ${e.kicker}` : `Age ${P.age} · Event`,
   fam: FAMILY_TESTS.includes(e.id) ? c.fam : COLLECT_NIGHT.includes(e.id) ? P.collect?.fam : null });
 
 function showEvent(e, c) {
-  EV = { ...evOf(e, c), text: e.text(P, c), hint: e.hint, choices: e.choices.map(ch => (typeof ch.label === 'function' ? ch.label(P, c) : ch.label)) };
+  EV = { ...evOf(e, c), text: typeof e.text === 'function' ? e.text(P, c) : e.text, hint: e.hint, choices: e.choices.map(ch => (typeof ch.label === 'function' ? ch.label(P, c) : ch.label)), cast: castOf(e, c) };
   showModal(eventSheet(EV));
 }
 
@@ -181,17 +225,34 @@ function choose(i) {
   const { id, c } = P.pending.shift();
   const e = EVENTS.find(x => x.id === id);
   if (EV) EV.chosen = EV.choices?.[i];
+  P.live = { id, c, i }; // a minigame may start: saved so a reload mid-game ends it instead of losing it (see settleLive)
+  save();
   play(e.choices[i].run(P, c), titleOf(e, c));
 }
 
 // An outcome either resolves right away or starts a fight first.
 const play = (r, title) => (r.fight ? startFight(r, title) : r.sneak ? startSneak(r.sneak, title) : r.safe ? startSafe(r.safe, title) : r.memory ? startMemory(r.memory, title) : r.sling ? startSling(r.sling, title) : resolve(r, title));
 
-function resolve(r, title) {
-  const was = Object.fromEntries(STATS.map(([k]) => [k, P[k]])), tone = r.tone || 'meh';
-  const fx = applyFx(r.fx);
-  note(r.text, tone, fx);
+// Puts an outcome into the life (stats, extras, log line, death at 0 HP). Returns the stat summary text.
+function settle(r) {
+  let fx = applyFx(r.fx);
+  const extra = [];
+  if (r.ex && r.ex.trust && P.fam) extra.push(`Trust ${signed(r.ex.trust)}`);
+  if (r.ex && r.ex.op && typeof person === 'function') for (const [id, n] of Object.entries(r.ex.op)) { const w = person(id); if (w && n) extra.push(n > 0 ? `${w.first || w.name} thinks more of you` : `${w.first || w.name} thinks less of you`); }
+  if (extra.length) fx = [fx, ...extra].filter(Boolean).join(' · ');
+  note(r.text, r.tone || 'meh', fx);
+  applyEx(r.ex);
+  if (P.seekTry && P.seekTry.age === P.age && !P.fam && !P.pending.length && !P.collect) { P.cool['seek:' + P.seekTry.fam] = P.age + 3; P.seekTry = null; } // a failed test: that family waits 3 years
+  else if (P.fam) P.seekTry = null;
   if (P.health <= 0 && P.alive) die(r.cause || 'Your injuries were too much');
+  return fx;
+}
+
+function resolve(r, title) {
+  if (P) P.live = null;
+  const was = Object.fromEntries(STATS.map(([k]) => [k, P[k]]));
+  const fx = settle(r);
+  const tone = P.alive ? (r.tone || 'meh') : 'dead';
   save();
   const still = !modal.hidden && !!modal.querySelector('.evs'); // the choice was made on this sheet: no new drop
   render();
@@ -203,14 +264,23 @@ function resolve(r, title) {
 }
 
 // Stamps and stat lines. An fx summary reads like "+$300 · Respect +4 · Heat -2".
-const STAMP = { good: 'Good', bad: 'Bad', meh: 'Noted' };
+const STAMP = { dead: 'Dead', good: 'Good', bad: 'Bad', meh: 'Noted', arrested: 'Arrested', released: 'Released', entry: 'Entry', promoted: 'Promoted', demoted: 'Demoted' };
 const stamp = (tone, size = '') => (STAMP[tone] ? `<em class="stamp ${tone} ${size}">${STAMP[tone]}</em>` : '');
 const fxParts = fx => fx.split(' · ').map(s => {
-  const m = s.match(/^(.+) ([+-]\d+)$/), [label, v] = m ? [m[1], m[2]] : ['Cash', s], minus = v.startsWith('-');
+  const m = s.match(/^(.+) ([+-]\d+)$/);
+  if (!m && !/^[+\-−]?\$/.test(s)) return { label: s, val: '' }; // a plain note ("Petra thinks more of you"), not a number
+  const [label, v] = m ? [m[1], m[2]] : ['Cash', s], minus = v.startsWith('-');
   return { label, val: minus ? `−${v.slice(1)}` : v, good: label === LABEL.heat ? minus : !minus }; // less heat is good
 });
-const leads = fx => `<div class="leads">${fxParts(fx).map(f => `<div class="lead"><span>${esc(f.label)}</span><i></i><b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b></div>`).join('')}</div>`;
-const chips = fx => fxParts(fx).map(f => `<span class="fxs">${esc(f.label)} <b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b></span>`).join('');
+const leads = fx => `<div class="leads">${fxParts(fx).map(f => `<div class="lead"><span>${esc(f.label)}</span>${f.val ? `<i></i><b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b>` : ''}</div>`).join('')}</div>`;
+const chips = fx => fxParts(fx).map(f => `<span class="fxs">${esc(f.label)}${f.val ? ` <b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b>` : ''}</span>`).join('');
+
+// Up to three named people on an event (c.cast, or e.cast(p, c)): chips with name, role and how they feel about you.
+function castOf(e, c) {
+  const list = (typeof e.cast === 'function' ? e.cast(P, c) : c.cast) || [];
+  return list.map(w => (typeof w === 'string' && typeof person === 'function' ? person(w) : w)).filter(w => w && w.name).slice(0, 3);
+}
+const castStrip = cast => (cast && cast.length ? `<div class="cast">${cast.map(w => `<span>${esc(w.name)}${w.role ? ` · ${esc(w.role)}` : ''}${typeof feel === 'function' ? ` · ${esc(feel(w))}` : ''}</span>`).join('')}</div>` : '');
 
 // The event sheet: drops over the dossier with the choices; after a pick (or the minigame it started) the same sheet
 // shows what you chose, the outcome with its stamp and stat lines, and the stats with what changed.
@@ -221,7 +291,7 @@ function eventSheet(ev, out) {
     : `<div class="outc">${ev.chosen ? `<div class="opt chosen"><i class="box">X</i><span>${esc(ev.chosen)}</span></div>` : ''}
       <div class="out"><div class="out-row"><p>${esc(out.text)}</p>${stamp(out.tone, 'lg')}</div>${out.fx ? leads(out.fx) : ''}</div></div>`;
   return `<div class="evs${out?.still ? ' still' : ''}" role="dialog" aria-modal="true" aria-label="${esc(ev.title)}"><span class="clip l" aria-hidden="true"></span>
-    <div class="evs-in">${head}${text}${body}<div class="gap"></div>${out ? '<button class="stamp-btn" data-do="next">Continue</button>' : ''}${statGrid(out?.moved)}</div></div>`;
+    <div class="evs-in">${head}${castStrip(ev.cast)}${text}${body}<div class="gap"></div>${out ? `<button class="stamp-btn" data-do="next">${out.tone === 'dead' ? 'Face it' : 'Continue'}</button>` : ''}${statGrid(out?.moved)}</div></div>`;
 }
 
 // ---------- fights ----------
@@ -230,7 +300,7 @@ function eventSheet(ev, out) {
 // Punch against Grapple: both land. Where the needle is grades your timing for every move, blocks included.
 // Strength sets your hit power and zone size, HP (the health stat) your fight points, smarts can reveal the next move;
 // lost stamina makes the needle faster and the zones narrower.
-const MOVES = { punch: 'Punch', block: 'Block', grapple: 'Grapple' };
+const FIGHT_MOVES = { punch: 'Punch', block: 'Block', grapple: 'Grapple' };
 const TELLS = { punch: 'pulls a fist back', block: 'raises both arms', grapple: 'crouches low, arms wide' };
 const COUNTER = { punch: 'block', grapple: 'punch', block: 'grapple' }; // the best answer to each move (test room reads)
 const COST = { punch: 25, grapple: 30, block: 0, flee: 0 }; // stamina a move costs the one who makes it
@@ -290,7 +360,7 @@ function fightMenu() {
   showModal(fightCard(`<div class="tellbox">${F.last ? `<p class="last">${esc(F.last)}</p>` : ''}<p class="tell">${esc(tell)}</p></div>
     <div class="timing"><div class="track"><i class="solid" style="left:${x}%;width:${solid}%"></i><i class="perfect" style="left:${F.zone.px}%;width:${perfect}%"></i><b id="needle"></b></div>
       <div class="zl" aria-hidden="true"><span style="left:${lab(sloppy)}%">Sloppy</span><span class="p" style="left:${lab(F.zone.px + perfect / 2)}%">Perfect</span><i style="left:${x}%;width:${solid}%"></i><span class="s" style="left:${lab(x + solid / 2)}%">Solid</span></div></div>
-    <div class="moves">${Object.entries(MOVES).map(([k, v]) => `<button class="mv" data-move="${k}">${v}<small>${k === 'block' ? '+15' : `−${COST[k]}`} stamina</small></button>`).join('')}</div>
+    <div class="moves">${Object.entries(FIGHT_MOVES).map(([k, v]) => `<button class="mv" data-move="${k}">${v}<small>${k === 'block' ? '+15' : `−${COST[k]}`} stamina</small></button>`).join('')}</div>
     <button class="walk" data-do="flee">Run for it</button>
     <p class="mg-rules">Tap a move while the needle is in the bright zone. It crosses only once: hesitate and the hit lands unopposed.<br>Punch hits hardest, Block stops it · Grapple hits softer, breaks Block and drains stamina · Punch and Grapple both land<br>Timing counts for every move. Only a clean block gets stamina back; the less stamina, the faster the needle and the narrower the zones.${F.v2 ? '<br>A tell can be a feint, and fighters punish a move you keep repeating.' : ''}</p>`), 'mgo');
   const sweep = () => {
@@ -368,7 +438,7 @@ function hitRound({ dealt = 0, took = 0, text, mine = null, label = '', flabel =
   F.ended = F.them <= 0 ? 'win' : F.you <= 0 ? 'lose' : null;
   const c = F.clash, name = cap(F.foe.name);
   const GRADE = { 'Perfect!': 'good', 'Solid.': 'plain', 'Sloppy.': 'bad', 'Too slow.': 'bad' }; // a timing grade is a stamp
-  const side = (who, move, note, cls = '') => `<div class="${cls}"><small>${esc(who)}</small><b>${move ? MOVES[move] || 'Ran' : 'Nothing'}</b>${note ? `<em class="stamp ${GRADE[note] || ''}">${esc(note.replace(/[.!]$/, ''))}</em>` : ''}</div>`;
+  const side = (who, move, note, cls = '') => `<div class="${cls}"><small>${esc(who)}</small><b>${move ? FIGHT_MOVES[move] || 'Ran' : 'Nothing'}</b>${note ? `<em class="stamp ${GRADE[note] || ''}">${esc(note.replace(/[.!]$/, ''))}</em>` : ''}</div>`;
   const dmg = (label, n, cls) => `<div class="lead"><span>${label}</span><i></i><b class="${n ? cls : 'mute'}">${n ? `−${n}` : '0'}</b></div>`;
   showModal(fightCard(`<section class="report"><h3 class="rule-h">Incident report · Round ${F.round}</h3>
       <div class="clash">${side('You', c.mine, c.label)}<span>vs</span>${side(name, c.theirs, c.flabel, 'r')}</div>
@@ -412,14 +482,14 @@ function endFight(kind) {
 // New rules (fight test room for now): fighters punish a move you keep repeating and sometimes fake their tell,
 // more often the more you blindly follow their tells. Smarts make tells show up more often and feints rarer.
 function foeThinks() {
-  const recent = F.hist.slice(-3), fav = Object.keys(MOVES).find(m => recent.filter(x => x === m).length >= 2);
+  const recent = F.hist.slice(-3), fav = Object.keys(FIGHT_MOVES).find(m => recent.filter(x => x === m).length >= 2);
   F.learned = !!fav && chance(F.foe.learn || 0.4);
   if (F.learned) F.next = COUNTER[fav];
   F.feint = false;
   F.shown = null;
   if (chance((F.foe.read ?? 0.7) * (0.7 + P.smarts / 333))) {
     F.feint = chance(Math.min(0.8, (F.foe.feint || 0.15) * (1 + F.reads) * (1 - P.smarts / 200)));
-    F.shown = F.feint ? pick(Object.keys(MOVES).filter(m => m !== F.next)) : F.next;
+    F.shown = F.feint ? pick(Object.keys(FIGHT_MOVES).filter(m => m !== F.next)) : F.next;
   }
 }
 
@@ -459,7 +529,7 @@ let S = null; // the sneak in progress (not saved)
 // 'back' (start at R), 'shift' (one guard fewer, limited moves). With `end`, the result goes back into the life.
 function startSneak(job, title) {
   const room = job.room, entry = job.entry || 'front', door = entry === 'back' ? 'R' : 'S';
-  const tiles = room.map.map(r => r.split('').map(t => ('SR'.includes(t) && t !== door ? '#' : t)));
+  const tiles = room.map.map(r => r.split('').map(t => ('SR'.includes(t) && t !== door ? '#' : t === '$' && !room.bonus ? '.' : t))); // no bonus defined: a '$' is plain floor
   const y = tiles.findIndex(r => r.includes(door)), x = tiles[y].indexOf(door);
   const guards = room.guards.filter((g, i) => !(entry === 'shift' && i === room.shiftOff))
     .map(g => ({ face: g.turns ? g.turns[0] : 'down', k: 0, wait: 0, path: [], looks: [], ...g }));
@@ -693,7 +763,7 @@ function renderSneak() {
     const ko = S.guards.find(o => o.down && o.x === x && o.y === y);
     const cls = ['#B'.includes(t) && 'block', a && 'seen', next[key] && 'next', // walls and desks: one filled block
       !S.over && (S.aiming ? d <= 3 && clearAt(x, y) && 'aim' : d === 1 && walkable(x, y) && 'near')].filter(Boolean).join(' ');
-    const icon = { '*': S.room.target, $: S.room.bonus.icon, S: '🚪', R: '🚪' }[t];
+    const icon = { '*': S.room.target, $: S.room.bonus?.icon, S: '🚪', R: '🚪' }[t];
     let inner = icon ? `<span class="e">${icon}</span>` : ko ? `<span class="e ko">${ko.icon || GUARD_ICON.cop}</span>` : '';
     if (x === S.x && y === S.y) inner = '<span class="e">🥷</span>';
     else if (g) {
@@ -1423,31 +1493,187 @@ function statGrid(d = {}, cls = '', pop = false) {
       <span class="vl"><b>${k === 'soul' && v > 0 ? '+' : ''}${num(v)}</b>${max ? `<small>/${max}</small>` : ''}${pop ? '' : delta}</span><span class="bar"><i style="${bar}"></i></span>${pop ? delta : ''}</div>`;
   }).join('')}</div>`;
 }
+// ---------- moves: the Activities and Crime menus are built from MOVES (02, 13 section 3) ----------
+
+const TABS = { activities: [['school', 'School'], ['self', 'Self'], ['people', 'People'], ['money', 'Money'], ['inside', 'Inside']], crime: [['solo', 'Solo'], ['org', 'Organisation'], ['plans', 'Plans']] };
+const TAB_OF = { school: 'school', self: 'self', people: 'people', money: 'money', solo: 'solo', org: 'org', inside: 'inside', plans: 'plans' };
+const MENU_MAX = 6;
+const bigSlots = () => (P.state === 'prison' ? 1 : tuned('bigSlots', 2) - (P.age >= 60 && standingNow(P) < 4 ? 1 : 0));
+const priceOf = m => (typeof m.price === 'function' ? m.price(P) : m.price) || {};
+const moveTab = m => TAB_OF[m.tab || m.group] || 'self';
+const isPrisonMove = m => !!m.prison || /^p:|^serve$/.test(m.id);
+let UI = { tab: {}, more: false, pick: null }; // sheet state, never saved
+
+// Whether a move belongs in the menu now (hard unlocks only), and whether it can be done this moment (and why not).
+function moveShown(m) {
+  const [lo, hi] = m.ages || [0, 99];
+  if (P.age < lo || P.age > hi || isPrisonMove(m) !== (P.state === 'prison')) return false;
+  try { return !m.req || !!m.req(P); } catch (e) { return false; }
+}
+function moveStatus(m) {
+  const used = P.done[m.id] || 0, count = m.count || 1, price = priceOf(m);
+  if (used >= count) return { ok: false, why: 'Done this year' };
+  if ((P.cool[m.id] || 0) > P.age) return { ok: false, why: 'Not again yet' };
+  if (m.slot === 'big' && P.big >= bigSlots()) return { ok: false, why: 'No big job left this year' };
+  if (price.money > P.money) return { ok: false, why: `Needs ${cash(price.money)}` };
+  if (moveTab(m) === 'solo' && P.done.lielow) return { ok: false, why: 'Lying low this year' };
+  return { ok: true, why: '' };
+}
+const movesOf = menu => MOVES.filter(m => m.menu === menu && moveShown(m));
+
+// A move with a place asks which one; candidates come from the city (PLACES, city.js) the player knows, at most 6.
+function placesFor(m) {
+  if (!m.where || typeof PLACES === 'undefined') return null;
+  const all = PLACES.filter(pl => pl.type === m.where || pl.id === m.where || (pl.moves || []).includes(m.where)), known = new Set((P.known && P.known.places) || []);
+  const ours = all.filter(pl => known.has(pl.id));
+  return (ours.length ? ours : all).slice(0, 6);
+}
+
+// Tap on a move: charge, count, run. Returns the outcome (headless callers use it; the UI plays it).
+function startMove(id, placeId, personId) {
+  const m = MOVES.find(x => x.id === id);
+  if (!m || !moveShown(m) || !moveStatus(m).ok) return null;
+  const c = makeCtx({ ctx: m.ctx });
+  const cands = m.pick ? m.pick : m.person && typeof living === 'function' ? () => living(x => x.role === m.person) : null;
+  if (cands && personId == null && !HEADLESS) { // a move that acts on a person asks which one
+    const who = cands();
+    if (who.length > 1) { UI.pick = id; UI.picker = 'person'; return openSheet('person'), null; }
+    if (who.length === 1) c.person = who[0];
+  }
+  if (personId != null && typeof person === 'function') c.person = person(personId);
+  const places = placesFor(m);
+  if (places && placeId == null) {
+    if (places.length > 1 && !HEADLESS) { UI.pick = id; return openSheet('place'), null; }
+    placeId = places[0] && places[0].id;
+  }
+  if (placeId != null && typeof PLACES !== 'undefined') c.place = PLACES.find(pl => pl.id === placeId);
+  const price = priceOf(m);
+  if (price.money) P.money -= price.money;
+  P.done[id] = (P.done[id] || 0) + 1;
+  if (m.slot === 'big') P.big++;
+  if (m.cool) P.cool[id] = P.age + m.cool;
+  if (m.group === 'self' && /^(gym|spar|punchbag|streets)$/.test(id)) P.trained = (P.trained || 0) + 1;
+  if (!HEADLESS) { closeSheet(); P.live = { mv: id, c }; save(); }
+  EV = null;
+  return { m, c, r: m.run(P, c) || meh('Nothing came of it.') };
+}
+function doMove(id, placeId, personId) {
+  const go = startMove(id, placeId, personId);
+  if (go) play(go.r, go.m.label);
+}
+
+// Menu list: the first 3 by relevance (a move not yet used and affordable), up to MENU_MAX, the rest behind "More".
+function moveItems(list) {
+  const rank = m => { const st = moveStatus(m); return st.ok ? 0 : (P.done[m.id] || 0) >= (m.count || 1) ? 2 : 1; };
+  const sorted = list.map((m, i) => [m, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]);
+  const shown = UI.more ? sorted : sorted.slice(0, MENU_MAX);
+  const items = shown.map(m => {
+    const st = moveStatus(m), price = priceOf(m), bits = [];
+    if (price.money) bits.push(`<span class="pr">${cash(price.money)}</span>`);
+    if (m.slot === 'big') bits.push('<i class="pip on" title="Big job"></i>');
+    const side = [m.note, !st.ok && st.why].filter(Boolean).map(esc).join(' · ');
+    return `<button class="item mv"${st.ok ? '' : ' disabled'} data-mv="${esc(m.id)}"><span class="nm">${esc(m.label)}</span><span class="rt">${bits.join('')}</span>
+      <span class="ds">${esc(typeof m.desc === 'function' ? m.desc(P) : m.desc || '')}</span>${side ? `<span class="mt${st.ok ? ' red' : ''}">${side}</span>` : ''}</button>`;
+  });
+  if (!UI.more && sorted.length > MENU_MAX) items.push(`<button class="ghost more" data-more="1">More (${sorted.length - MENU_MAX})</button>`);
+  return items;
+}
+const RUMOURS = ['The street is quiet. Quiet streets listen.', 'Nobody has a job for you today. Somebody will.', 'A shutter rattled down somewhere. You were not meant to hear it.'];
+
+function menuSheet(menu, title) {
+  UI.menu = menu;
+  const all = movesOf(menu), tabs = TABS[menu].filter(([k]) => all.some(m => moveTab(m) === k));
+  const cur = (tabs.find(([k]) => k === UI.tab[menu]) || tabs[0] || [])[0];
+  const extra = menu === 'crime' && !P.fam && P.age >= 16 && !MOVES.some(m => m.id === 'seek') ? 'seek' : '';
+  const strip = tabs.length + (extra ? 1 : 0) > 1 ? `<div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" class="${k === cur ? 'on' : ''}" data-tab="${menu}:${k}">${l}</button>`).join('')}</div>` : '';
+  const items = cur ? moveItems(all.filter(m => moveTab(m) === cur)) : [];
+  if (extra) items.push(`<button class="item seek" data-sheet="families"${P.done.seek ? ' disabled' : ''}><span class="nm">Seek Out a Family</span><span class="ds">Try to get in with one of the four families.</span>${P.done.seek ? '<span class="mt">Tried this year</span>' : ''}</button>`);
+  if (P.fam && menu === 'crime' && !items.length) items.push(msg(`You answer to the ${clan(P.fam.name)} now.`));
+  return [title, strip + (items.length ? list(items) : msg(RUMOURS[P.age % RUMOURS.length]))];
+}
+
 const SHEETS = {
-  activities() {
-    return ['Activities', msg('Nothing to do here yet.')];
+  activities() { return menuSheet('activities', 'Activities'); },
+  person() {
+    const m = MOVES.find(x => x.id === UI.pick), who = (m && (m.pick ? m.pick() : m.person && typeof living === 'function' ? living(x => x.role === m.person) : [])) || [];
+    return ['Who?', list(who.slice(0, 6).map(w => `<button class="item" data-pp="${esc(m.id)}|${esc(w.id)}"><span class="nm">${esc(w.name)}</span><span class="ds">${esc([w.role, typeof feel === 'function' ? feel(w) : ''].filter(Boolean).join(' · '))}</span></button>`))];
+  },
+  hall() {
+    const h = hallRead(), b = h.best;
+    const lives = h.lives.length ? h.lives.map(l => `<div><dt>${esc(l.name)} · ${esc(cap(l.title))}</dt><dd>${l.age} · ${esc((l.cause || '').slice(0, 24))}</dd></div>`).join('') : '<div><dt>No lives on file. A first one is overdue.</dt><dd></dd></div>';
+    return ['Lives on file', `${facts([['Most cash', cash(b.peak)], ['Peak respect', b.peakRespect], ['Highest position', b.topN], ['Territory', b.places], ['People', b.crew], ['Longest life', b.years]])}<dl class="facts">${lives}</dl>`];
+  },
+  place() {
+    const m = MOVES.find(x => x.id === UI.pick), places = (m && placesFor(m)) || [];
+    return ['Where?', list(places.map(pl => `<button class="item" data-pl="${esc(m.id)}|${esc(pl.id)}"><span class="nm">${esc(pl.name)}</span><span class="ds">${esc(pl.district || '')}</span></button>`))];
   },
   families() {
     return ['Families', `<p class="hint">One try a year, and every family tests you differently each time. Here is what the street says:</p>` + list(FAMILIES.map(name =>
-      `<button class="item" data-seek="${name}"><span class="nm">The ${name} family</span><span class="ds">${esc(FAMILY_INFO[name].rumor)}</span></button>`))];
+      `<button class="item" data-seek="${name}"${(P.cool['seek:' + name] || 0) > P.age ? ' disabled' : ''}><span class="nm">The ${name} family</span><span class="ds">${esc(FAMILY_INFO[name].rumor)}</span></button>`))];
   },
   crime() {
-    if (P.fam) return ['Crime', msg(`You answer to the ${clan(P.fam.name)} now.`)];
-    if (P.age < 16) return ['Crime', msg('Too young for this life. For now.')];
-    return ['Crime', `<div class="list"><button class="item seek" data-sheet="families"${P.done.seek ? ' disabled' : ''}><span class="nm">Seek Out a Family</span><span class="ds">Try to get in with one of the four families.</span>${P.done.seek ? '<span class="mt">Tried this year</span>' : ''}</button></div>`];
+    if (P.age < 14) return ['Crime', msg('Too young for this life. For now.')];
+    return menuSheet('crime', 'Crime');
   },
-  life() { // the folder's cover, full screen
-    const f = P.fam, rows = [['Born', `${P.born} · ${P.district}`], ['Age', P.age, 'num'], ['Family', f ? f.name : 'None', f ? '' : 'none'],
-      ...(f ? [['Rank', FAM_RANKS[f.rank]]] : []), ['Cash', cash(P.money), `num${P.money > 0 ? ' c-up' : ''}`]];
+  life() { // the folder's cover, full screen, with tabs: File, Dossiers, Records
+    const tab = UI.ptab || 'file', f = P.fam;
+    const tabs = ['file', 'dossiers', 'records'].map(k => `<button role="tab" class="${k === tab ? 'on' : ''}" data-ptab="${k}">${{ file: 'File', dossiers: 'Dossiers', records: 'Records' }[k]}</button>`).join('');
+    let body;
+    if (tab === 'dossiers') body = dossierPage();
+    else if (tab === 'records') body = recordsPage();
+    else {
+      const rows = [['Born', `${P.born} · ${P.district}`], ['Age', P.age, 'num'], ['Stage', stageOf(P)], ['Standing', standingTitle()], ['Family', f ? f.name : 'None', f ? '' : 'none'],
+        ...(f ? [['Rank', FAM_RANKS[f.rank]]] : []), ['Cash', cash(P.money), `num${P.money > 0 ? ' c-up' : ''}`], ...(P.debt ? [['Owed', cash(P.debt), 'c-down']] : [])];
+      body = `${facts(rows)}${goalLines()}<h3 class="rule-h">Record</h3>${statGrid({}, 'big')}${DEV ? `<h3 class="rule-h">Test rooms</h3>${TEST_ROOMS}` : ''}<div class="list" id="restart"><button class="item danger" data-do="askRestart"><span class="nm">Start a New Life</span><span class="ds">This life and its save end for good.</span></button></div>`;
+    }
     return ['Profile', `<div class="cover-scr" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="tabrow"><div class="tab"><span>${esc(P.last)}, ${esc(P.first)}</span></div><button class="ghost" data-close>Close</button></div>
       <div class="cover"><span class="clip" aria-hidden="true"></span><div class="cover-in">
       <div class="head"><div><p class="kicker">Personal file · ${CITY}</p><h2 class="name" id="sheet-title">${esc(P.first)} ${esc(P.last)}</h2></div>${f ? seal(f.name, true, 'xl') : ''}</div>
-      <hr class="dash">${facts(rows)}<h3 class="rule-h">Record</h3>${statGrid({}, 'big')}<h3 class="rule-h">Test rooms</h3>` +
-      `<div class="list"><button class="item seek" data-do="slingTest"><span class="nm">Slingshot Test Room</span><span class="ds">Try the new slingshot minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="fightTest"><span class="nm">Fight Test Room</span><span class="ds">Try the new fight rules. Nothing here affects your life.</span></button><button class="item seek" data-do="memoryTest"><span class="nm">Memory Test Room</span><span class="ds">Try the new collecting minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="safeTest"><span class="nm">Safe Test Room</span><span class="ds">Try the new safe-cracking minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="sneakTest"><span class="nm">Sneak Test Room</span><span class="ds">Try the new sneaking minigame. Nothing here affects your life.</span></button></div><div class="list" id="restart"><button class="item danger" data-do="askRestart"><span class="nm">Start a New Life</span><span class="ds">This life and its save end for good.</span></button></div>` +
-      `<p class="ver">Mafiozo 0.37</p></div></div></div>`];
+      <div class="tabs" role="tablist">${tabs}</div><hr class="dash">${body}<p class="ver">Mafiozo 0.4</p></div></div></div>`];
   },
 };
+
+// ---------- Profile pages (13 section 6) ----------
+const TEST_ROOMS = `<div class="list"><button class="item seek" data-do="slingTest"><span class="nm">Slingshot Test Room</span><span class="ds">Try the new slingshot minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="fightTest"><span class="nm">Fight Test Room</span><span class="ds">Try the new fight rules. Nothing here affects your life.</span></button><button class="item seek" data-do="memoryTest"><span class="nm">Memory Test Room</span><span class="ds">Try the new collecting minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="safeTest"><span class="nm">Safe Test Room</span><span class="ds">Try the new safe-cracking minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="sneakTest"><span class="nm">Sneak Test Room</span><span class="ds">Try the new sneaking minigame. Nothing here affects your life.</span></button></div><div class="list" id="restart"><button class="item danger" data-do="askRestart"><span class="nm">Start a New Life</span><span class="ds">This life and its save end for good.</span></button></div>`;
+const standingTitle = () => {
+  const n = standingNow(P);
+  if (P.fam) return FAM_RANKS[P.fam.rank];
+  if (!n) return 'Nobody';
+  return (P.org ? OWN_NAMES : SOLO_NAMES)[n].replace(/^the /, '');
+};
+// "What the street is saying": one to three live lines from the state (13 section 10.1).
+function goalLines() {
+  const g = [];
+  if (P.state === 'prison') g.push(`Inside for ${plural(P.prison.left, 'more year')}.`);
+  else {
+    if (P.age >= 16 && !P.fam && !P.org) g.push('The families are listening for new names.');
+    if (P.fam && P.fam.rank < 4) g.push(`The ${clan(P.fam.name)} are watching who earns the next rank. ${P.fam.trust >= 70 ? 'You are trusted.' : P.fam.trust >= 40 ? 'Your word counts.' : 'Doubtful, for now.'}`);
+    if (P.org) g.push(`${P.org.name}: ${plural(P.org.crew.length, 'person')}, ${plural(P.org.places.length, 'place')}. Take another street.`);
+    if (P.heat >= 50) g.push('The law is close. Lie low.');
+    if (P.fall) g.push('Something in the building has changed. It is not too late.');
+    if (!g.length) g.push(P.age < 13 ? 'Growing up is a full-time job.' : 'Nothing urgent. The city is patient.');
+  }
+  return `<h3 class="rule-h">What the street is saying</h3><ul class="goals">${g.slice(0, 3).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+}
+function dossierPage() {
+  const sect = (inst, title, label) => {
+    const list = P.dossiers[inst] || [];
+    const lines = list.length ? list.slice(-12).map(e => `<div><dt>${P.born + e.age} · ${esc(e.what)}</dt><dd>${['', 'Light', 'Heavy', 'Grave'][e.weight] || ''}</dd></div>`).join('') : `<div><dt>Nothing on file.</dt><dd></dd></div>`;
+    return `<h3 class="rule-h">${title}</h3><dl class="facts">${lines}</dl>${label ? `<p class="hint">${esc(label)}</p>` : ''}`;
+  };
+  const crim = typeof recordScore === 'function' ? Math.round(recordScore()) : 0;
+  const status = P.state === 'prison' ? `Serving: ${plural(P.prison.left, 'year')} left.` : P.flags.probation >= P.age ? 'On parole.' : `Law: ${lawLabel(P)}.`;
+  return sect('criminal', 'Criminal file', `${status} Weight of the file: ${crim}.`) + sect('school', 'School file', '');
+}
+function recordsPage() {
+  const h = hallRead(), b = h.best;
+  const mine = recordRows(P.tally, {});
+  const lives = h.lives.length ? h.lives.map(l => `<div><dt>${esc(l.name)} · ${esc(cap(l.title))}</dt><dd>${l.age} · ${esc((l.cause || '').slice(0, 24))}</dd></div>`).join('') : '<div><dt>No lives on file. A first one is overdue.</dt><dd></dd></div>';
+  return `<h3 class="rule-h">This life so far</h3><table class="recs">${mine}</table>
+    <h3 class="rule-h">Best of all lives</h3>${facts([['Most cash', cash(b.peak)], ['Peak respect', b.peakRespect], ['Highest position', b.topN], ['Territory', b.places], ['People', b.crew], ['Longest life', b.years]])}
+    <h3 class="rule-h">Lives on file</h3><dl class="facts">${lives}</dl>`;
+}
 
 function openSheet(kind) {
   const [title, body] = SHEETS[kind]();
@@ -1482,27 +1708,29 @@ function render(opt = {}) {
   if (!P.alive) return renderDeath();
   const n = P.log.length, flip = v => (opt.fresh ? `<span class="flip">${v}</span>` : v);
   const log = P.log.map((y, i) => {
-    const dist = n - 1 - i, items = y.items.map(it => `<div class="it"><p>${esc(it.text)}</p>${it.tone || it.fx
+    const dist = n - 1 - i, items = y.items.map(it => `<div class="it${it.tone === 'beat' ? ' beat' : ''}"><p>${esc(it.text)}</p>${it.tone || it.fx
       ? `<div class="meta">${stamp(it.tone)}${it.fx ? chips(it.fx) : ''}</div>` : ''}</div>`).join('');
     return `<section class="yr${dist ? '' : ' cur'}"${dist ? ` style="opacity:${[1, 0.84, 0.7, 0.6][Math.min(3, dist)]}"` : ''}>${dist ? '' : '<span class="clip" aria-hidden="true"></span>'}
       <h3><span>${y.age ? `Age ${y.age}` : 'Born'} · ${P.born + y.age}</span></h3>${items}</section>`;
   }).join('');
   app.innerHTML = `
     <header class="top">
-      <div class="tabrow"><div class="tab"><span>${esc(P.last)}, ${esc(P.first)}</span></div>${P.fam ? `<div class="famid"><span>${esc(P.fam.name)}<small>${FAM_RANKS[P.fam.rank]}</small></span>${seal(P.fam.name, true)}</div>` : ''}</div>
+      <div class="tabrow"><div class="tab"><span>${esc(P.last)}, ${esc(P.first)}</span></div>${P.state === 'prison' ? '<div class="tab inmate"><span>INMATE</span></div>' : ''}${P.fam ? `<div class="famid"><span>${esc(P.fam.name)}<small>${FAM_RANKS[P.fam.rank]}</small></span>${seal(P.fam.name, true)}</div>` : ''}</div>
       <div class="folder">
         <div class="fld age"><small>Age</small><b class="num">${flip(P.age)}</b></div>
         <div class="fld year"><small>Year</small><b class="num">${flip(P.born + P.age)}</b></div>
         <div class="fld cash"><small>Cash</small><b class="num">${cash(P.money)}</b></div>
       </div>
+      <div class="strip2"><span><small>Stage</small>${esc(P.state === 'prison' && P.prison ? `Year ${(P.prison.term || 0) - (P.prison.left || 0) + 1} of ${P.prison.term}` : stageOf(P))}</span><span><small>Law</small>${esc(lawLabel(P))}</span>${bigPips()}</div>
     </header>
-    <main class="log" id="log">${log}</main>
+    <main class="log" id="log">${UI.recap ? `<p class="recap">${esc(recapLine())}</p>` : ''}${log}</main>
+    ${(n => `<button class="goal" ${n.go ? `data-${n.go === 'age' ? 'do' : 'sheet'}="${n.go}"` : 'disabled'}>${esc(n.text)}</button>`)(nudge())}
     <section class="stats" aria-label="Stats">${statGrid(opt.moved, '', true)}</section>
     <nav class="nav">
       <button data-sheet="activities">Activities</button>
       <button data-sheet="crime">Crime</button>
       <button data-sheet="life">Profile</button>
-      <button class="age" data-do="age">Age +1</button>
+      <button class="age" data-do="age">${P.pending.length ? 'Next' : 'Age +1'}</button>
     </nav>`;
   const el = $('#log');
   el.scrollTop = el.scrollHeight;
@@ -1510,6 +1738,28 @@ function render(opt = {}) {
 }
 
 // Types a heading out letter by letter, with a caret.
+// One muted line when a save is resumed (13 section 2), and the line under the log: the one thing that matters now.
+function recapLine() {
+  const last = P.log.length ? P.log[P.log.length - 1].items.slice(-1)[0] : null;
+  return [`Age ${P.age}`, finalTitleNow(), lawLabel(P), last ? `last: ${last.text.replace(/\.$/, '').slice(0, 60)}` : ''].filter(Boolean).join(' · ');
+}
+const finalTitleNow = () => (P.fam ? FAM_RANKS[P.fam.rank] : stageOf(P));
+function nudge() {
+  if (P.pending.length) {
+    const ids = P.pending.map(e => e.id), has = k => ids.includes(k);
+    const text = has('promote') ? 'A seat at the table is open.' : has('fjob') ? `The ${P.fam ? clan(P.fam.name) : 'family'} have work for you.` : ids.some(i => /^(notice|crossroads|protection|visit|old-|hit-)/.test(i)) ? 'An offer is on the table.' : has('arrest') ? 'The police are at the door.' : 'Something is waiting for you.';
+    return { text, go: 'age' };
+  }
+  if (P.nudge) return { text: P.nudge, go: 'crime' };
+  if (P.state === 'prison') return { text: `Inside, ${plural(P.prison.left, 'year')} to go. Keep your head down, or do not.`, go: 'activities' };
+  if (P.age <= 12) return { text: 'Nothing urgent. Childhood is patient, too.', go: null };
+  if (P.heat >= 50) return { text: 'The law is close. A quiet year would help.', go: 'activities' };
+  if (P.debt > 0) return { text: `You owe ${cash(P.debt)}.`, go: 'life' };
+  if (P.age >= 16 && !P.fam && P.age < 30) return { text: 'The families are listening for new names.', go: 'crime' };
+  return { text: 'Nothing urgent. The city is patient.', go: 'life' };
+}
+const bigPips = () => { const n = bigSlots(); return `<span class="pips" aria-label="Big jobs left this year"><small>Big</small><span>${[0, 1].map(i => `<i class="pip${i >= n ? ' off' : i < P.big ? ' on' : ''}"></i>`).join('')}</span></span>`; };
+
 function typeIn(el) {
   const text = el.textContent;
   let i = 0;
@@ -1541,6 +1791,7 @@ function renderStart() {
           </fieldset>
           <div class="row"><button type="button" class="ghost" data-do="randomize">Randomize</button><button type="submit" class="stamp-btn">Begin Life</button></div>
         </form>
+        ${hallRead().lives.length ? `<button type="button" class="ghost" data-sheet="hall">Past lives (${hallRead().lives.length})</button>` : ''}
       </div></div>
     </section>`;
   randomize();
@@ -1554,7 +1805,17 @@ function randomize() {
 }
 
 // Death: the certificate on manila paper, stamped DECEASED over the text.
+// The records table on the certificate: [label, value, key in the hall's `best`] rows; `beat` marks a record this life set.
+function recordRows(t, beat) {
+  const top = t.top || { n: 0, dir: 'none' }, pos = top.n ? `${(TITLE_BASE[top.dir] || TITLE_BASE.solo)[top.n].replace(/^the /, '')} (${top.dir === 'inside' ? 'in a family' : top.dir === 'own' ? 'own organization' : 'solo'})` : 'None';
+  const rows = [['Most cash', cash(t.peak), 'peak'], ['Peak respect', t.peakRespect, 'peakRespect'], ['Highest position', pos, 'topN'],
+    ['Territory (places paying you)', t.places || 0, 'places'], ['People under you', t.crew || 0, 'crew'], ['Years inside', t.prison || 0], ['Big jobs', t.jobs || 0]];
+  return rows.map(([k, v, key]) => `<tr><td>${esc(k)}${key && beat[key] ? '<span class="new">new</span>' : ''}</td><td>${esc(v)}</td></tr>`).join('');
+}
+const triedDirs = t => ['inside', 'solo', 'own'].filter(d => !(t.dirs || {})[d]).map(d => ({ inside: 'inside a family', solo: 'solo', own: 'an organization of your own' }[d]));
+
 function renderDeath() {
+  const t = P.tally, beat = P.flags.beat || {}, best = hallRead().best, tried = triedDirs(t);
   const field = (label, v) => `<div class="cf"><small>${label}</small><b>${esc(v)}</b></div>`;
   const caseNo = `${P.born + P.age}-${String(((P.born * 31 + P.age) * 7919 + (P.first + P.last).length * 104729) % 9000 + 1000)}`;
   const finals = STATS.map(([k, label]) => {
@@ -1562,20 +1823,26 @@ function renderDeath() {
     return `<div><span>${label}</span><b${warn ? ' class="warn"' : ''}>${k === 'soul' && v > 0 ? '+' : ''}${num(v)}</b></div>`;
   }).join('');
   app.innerHTML = `
-    <section class="dead">
+    <section class="dead-scr">
       <div class="cert-wrap"><article class="cert" aria-label="Certificate of death">
         <i class="hole a"></i><i class="hole b"></i><span class="pclip" aria-hidden="true"></span>
         <div class="cert-top"><span>Form VC-9</span><span>Case No. ${caseNo}</span></div>
         <div class="cert-title"><small>City of Velmora</small><b>Certificate of Death</b></div>
-        <div class="cf-row">${field('Name', `${P.first} ${P.last}`)}${field('Age', P.age)}</div>
+        <div class="cf-row two">${field('Name', `${P.first} ${P.last}`)}${field('Age', P.age)}</div>
         <div class="cf-row two">${field('Born', `${P.born} · ${P.district}`)}${field('Died', P.born + P.age)}</div>
+        <div class="title">${esc(cap(finalTitle(P)))}</div>
         ${field('Cause of death', P.cause)}
-        ${field('Family', P.fam ? rank(P) : 'None')}
-        <div class="cf-row two">${field('Cash left behind', cash(P.money))}${field('Most cash ever', cash(P.tally.peak))}</div>
+        <div class="remarks"><small>Remarks</small><br>${verdictFor(P).map(esc).join(' ')}</div>
+        ${field('Family', P.fam ? rank(P) : 'Independent')}
+        <h3 class="rule-h">Records</h3>
+        <table class="recs">${recordRows(t, beat)}</table>
+        ${tried.length ? `<p class="notyet">Not yet tried: ${tried.join(', ')}.</p>` : ''}
+        ${best.peak ? `<p class="best">Best so far: peak ${cash(best.peak)} · ${best.peakRespect} respect.</p>` : ''}
         <h3 class="rule-h">Final stats</h3>
         <div class="cstats">${finals}</div>
         <div class="cstamp" aria-hidden="true"><span class="deceased">Deceased</span></div>
       </article></div>
+      <div class="row2"><button class="ghost" data-do="copySummary">Copy summary</button></div>
       <button class="newlife" data-do="restart">New Life</button>
     </section>`;
 }
@@ -1584,6 +1851,10 @@ const DO = {
   age: ageUp,
   next() { hideModal(); if (P.alive) nextEvent(); else render(); },
   randomize,
+  copySummary() {
+    const text = `${P.first} ${P.last}, ${finalTitle(P)}. Died at ${P.age}: ${P.cause}. ${verdictFor(P)[0]} Most cash ${cash(P.tally.peak)}, peak respect ${P.tally.peakRespect}. Mafiozo`;
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => void 0, () => prompt('Copy this:', text));
+  },
   fightNext,
   sneakTest() { closeSheet(); startSneak({ room: SNEAK_TEST }); },
   safeTest() { closeSheet(); startSafeTest(); },
@@ -1610,9 +1881,15 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   const d = b.dataset;
-  if (d.sheet) openSheet(d.sheet);
+  if (d.sheet) { UI.more = false; if (d.sheet === 'life') UI.ptab = 'file'; openSheet(d.sheet); }
   else if (d.move) strike(d.move);
   else if (d.seek) seekFamily(d.seek);
+  else if (d.mv) doMove(d.mv);
+  else if (d.pp) { const [mv, pp] = d.pp.split('|'); doMove(mv, undefined, pp); }
+  else if (d.pl) { const [mv, pl] = d.pl.split('|'); doMove(mv, pl); }
+  else if (d.ptab) { UI.ptab = d.ptab; openSheet('life'); }
+  else if (d.tab) { const [menu, k] = d.tab.split(':'); UI.tab[menu] = k; UI.more = false; openSheet(menu); }
+  else if (d.more) { UI.more = true; openSheet(UI.menu); }
   else if (d.tile) sneakTap(d.tile);
   else if (d.sn) sneakCmd(d.sn);
   else if (d.key) safeKey(d.key);
@@ -1636,13 +1913,140 @@ document.addEventListener('submit', e => {
   newLife($('#first').value.trim() || 'Johnny', $('#last').value.trim() || 'Nobody', e.target.gender.value || 'M');
 });
 
+// A page reload during a minigame: the closures are gone, so rebuild the choice and end the game as a quit
+// (fight: flee, sneak/safe/memory: 'quit', slingshot: a miss) and put the result into the life.
+function settleLive() {
+  const { id, c, i, mv } = P.live;
+  P.live = null;
+  const e = mv ? MOVES.find(x => x.id === mv) : EVENTS.find(x => x.id === id), ch = mv ? e : e && e.choices && e.choices[i];
+  if (!ch) return;
+  const r = (mv ? ch.run(P, c) : ch.run(P, c)) || {};
+  const out = r.fight ? (r.flee ? r.flee({ ...r, foe: r.fight, taken: 0, youMax: 1 }) : meh('You ran. Your pride did not make it.', { respect: -2 }))
+    : r.sneak ? r.sneak.end?.('quit', false) : r.safe ? r.safe.end?.('quit', 0) : r.memory ? r.memory.end?.('quit', 0)
+    : r.sling ? r.sling.end?.('bad', 0) : r;
+  EV = null;
+  if (out) resolve(out, mv ? e.label : titleOf(e, c));
+}
+
+// ---------- #dev hooks (13 section 6; tools/smoke.js --report drives these) ----------
+// DEBUG.setSeed(n)              seeds Math.random for everything (rnd, chance, pick, check, gain, minigames); setSeed(null) restores it
+// DEBUG.newLife(first, last, g) a fresh life without the UI (g 'M' or 'F'); returns P
+// DEBUG.setState(obj)           deep-merges obj into P (plain objects merge, everything else replaces); saves and re-renders; returns P
+// DEBUG.runYears(n, bot)        plays up to n years of the current life without any UI and returns a summary
+//   { years, alive, age, money, heat, standing, moves, events, minigames, cause, title }.
+//   bot (all optional): { skill 0..1 (minigame odds, default 0.5),
+//     choose(event, ctx, labels) -> index (default random),
+//     moves(P, avail) -> [move ids to play this year] (default: one random affordable move, plus a Big one from 17,
+//       and lielow when heat >= 40) }.
+//   Minigames resolve at once through their own end closures (fight win/lose/flee, sneak, safe, memory, sling by `skill`).
+//   Runs ~10k years a second. Stops at death.
+const DEV = location.hash === '#dev';
+let SEEDED = null;
+function seedRandom(n) {
+  if (n == null) { if (SEEDED) Math.random = SEEDED; return; }
+  SEEDED = SEEDED || Math.random;
+  let a = n >>> 0;
+  Math.random = () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function deepMerge(to, from) {
+  for (const [k, v] of Object.entries(from)) {
+    if (v && typeof v === 'object' && !Array.isArray(v) && to[k] && typeof to[k] === 'object' && !Array.isArray(to[k])) deepMerge(to[k], v);
+    else to[k] = v;
+  }
+  return to;
+}
+
+// Plays one outcome-with-a-minigame to its end without the UI; returns the outcome object to settle.
+function autoPlay(r, bot, stats) {
+  const sk = bot.skill == null ? 0.5 : bot.skill, roll = (a, b) => (Math.random() < sk ? a : b);
+  if (!(r.fight || r.sneak || r.safe || r.memory || r.sling)) return r;
+  stats.minigames++;
+  if (r.fight) {
+    const kind = Math.random() < 0.25 + sk * 0.5 ? 'win' : Math.random() < 0.7 ? 'lose' : 'flee', hp = Math.max(1, P.health);
+    const f = { ...r, foe: r.fight, you: hp, youMax: hp, them: 0, taken: Math.round(hp * (kind === 'win' ? 0.3 : 0.8) * Math.random()), round: 3 };
+    const out = f[kind] ? f[kind](f) : meh('You ran. Your pride did not make it.', { respect: -2 });
+    if (!out.exact) out.fx = { ...out.fx, health: ((out.fx || {}).health || 0) - Math.round(f.taken * 0.35) };
+    return out;
+  }
+  if (r.sneak) return r.sneak.end ? r.sneak.end(roll('win', pick(['loud', 'fled', 'caught', 'caught'])), chance(0.3)) : null;
+  if (r.safe) return r.safe.end ? r.safe.end(roll('open', pick(['locked', 'late', 'found'])), rnd(1, 3)) : null;
+  if (r.memory) { const owes = r.memory.owes || 1000; return r.memory.end ? r.memory.end(roll('all', pick(['late', 'quit'])), roll(owes, Math.round(owes * Math.random()))) : null; }
+  const g = roll(pick(['great', 'ok']), pick(['ok', 'bad', 'bad']));
+  return r.sling.end ? r.sling.end(g, g === 'great' ? 4 : g === 'ok' ? 2 : 0) : null;
+}
+
+// One pending event or move result into the life, headless.
+function headlessEvent(bot, stats) {
+  const { id, c } = P.pending.shift(), e = EVENTS.find(x => x.id === id);
+  if (!eventOk(e)) return;
+  stats.events++;
+  let r;
+  if (e.auto) r = e.auto(P, c);
+  else {
+    const labels = e.choices.map(ch => (typeof ch.label === 'function' ? ch.label(P, c) : ch.label));
+    const i = bot.choose ? bot.choose(e, c, labels) : rnd(0, labels.length - 1);
+    r = e.choices[i].run(P, c);
+  }
+  const out = autoPlay(r || meh('Nothing came of it.'), bot, stats);
+  if (out) settle(out);
+}
+
+function defaultMoves(avail) {
+  const pickOne = list => (list.length ? [pick(list).id] : []), ids = [];
+  const small = avail.filter(m => m.slot !== 'big' && m.id !== 'lielow'), big = avail.filter(m => m.slot === 'big');
+  if (P.heat >= 40 && avail.some(m => m.id === 'lielow')) ids.push('lielow');
+  ids.push(...pickOne(small));
+  if (P.age >= 17) ids.push(...pickOne(big));
+  return ids;
+}
+
+function runYears(n, bot = {}) {
+  const stats = { years: 0, moves: 0, events: 0, minigames: 0 };
+  HEADLESS = true;
+  try {
+    for (let y = 0; y < n && P && P.alive; y++) {
+      while (P.alive && P.pending.length) headlessEvent(bot, stats); // an event that waits for the player
+      if (!P.alive) break;
+      const ids = bot.moves ? bot.moves(P, MOVES.filter(m => moveShown(m) && moveStatus(m).ok)) : defaultMoves(MOVES.filter(m => moveShown(m) && moveStatus(m).ok));
+      for (const id of ids) {
+        const m = MOVES.find(x => x.id === id);
+        if (!P.alive || !m || !moveStatus(m).ok) continue;
+        const go = startMove(id);
+        if (!go) continue;
+        stats.moves++;
+        const out = autoPlay(go.r, bot, stats);
+        if (out) settle(out);
+      }
+      while (P.alive && P.pending.length) headlessEvent(bot, stats);
+      if (!P.alive) break;
+      runYear();
+      stats.years++;
+    }
+    while (P && P.alive && P.pending.length) headlessEvent(bot, stats);
+  } finally { HEADLESS = false; }
+  if (P) P.live = null;
+  return { ...stats, alive: !!(P && P.alive), age: P && P.age, money: P && P.money, heat: P && P.heat, standing: P && standingNow(P), cause: P && P.cause, title: P && !P.alive ? finalTitle(P) : '' };
+}
+
+if (DEV) { const sd = new URLSearchParams(location.search).get('seed'); if (sd != null && sd !== '') seedRandom(+sd); }
+if (DEV || window.DEBUG_FORCE) {
+  window.DEBUG = {
+    setSeed: seedRandom,
+    newLife(first = 'Test', last = 'Dummy', g = 'M') { HEADLESS = true; try { newLife(first, last, g); } finally { HEADLESS = false; } return P; },
+    setState(obj) { if (!P) return null; deepMerge(P, obj); if (typeof ensureV2 === 'function') ensureV2(P); save(); render(); return P; },
+    runYears,
+    startMinigame(kind) { ({ sling: startSlingTest, memory: startMemoryTest, safe: typeof startSafeTest === 'function' ? startSafeTest : null, sneak: typeof startSneakTest === 'function' ? startSneakTest : null }[kind] || (() => null))(); },
+    get P() { return P; },
+  };
+}
+
 // Boot. In the Claude app viewer, keep the life across live updates of the page.
 function start(data) {
-  P = (data && data.P) || load();
-  if (P && P.str == null) P.str = 20; // saves from before strength existed
-  if (P && P.soul == null) P.soul = 0; // ...and before soul
+  P = migrate(data && data.P) || load();
+  if (P && P.alive && P.live) settleLive();
+  UI.recap = !!(P && P.alive && !data?.P && P.log.length);
   render();
-  if (P && P.alive) nextEvent();
+  if (P && P.alive && modal.hidden) nextEvent();
 }
 window.claude?.hot?.snapshot?.(() => ({ P }));
 if (window.claude?.hot?.ready) window.claude.hot.ready(start);

@@ -10,15 +10,22 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
 - `js/data.js` – content: names, families and their tests, the yearly challenge, fight opponents. New content goes here.
 - `js/game.js` – engine (state `P`, aging, event queue, minigames, save) and UI rendering.
 - `sw.js` – network-first cache. Bump `CACHE` on each release.
-- `tools/smoke.js` – `node tools/smoke.js [shot.png]` plays 3 random lives headless; exits 1 on page errors.
+- `tools/smoke.js` – `node tools/smoke.js [shot.png]` plays 3 random lives headless (minigames auto-resolved); `--report` runs 300 lives
+  through `DEBUG.runYears` with balance assertions and two sample logs; exits 1 on page errors or a failed assertion.
 - `tools/artifact.html` – shell for the claude.ai artifact build.
+- MVP branch (`claude/trusting-ptolemy-34vqkp`): the design is `docs/mvp/` (start at README.md; SAZETAK.md is the owner's summary in
+  Serbian). System files load between data.js and game.js in this order: registry.js (shared tables MOVES, YEAR_ORDER/YEAR_HOOKS,
+  registerHook), tune.js, city.js, people.js, minigames.js, school.js, moves.js, moves-people.js, law.js, core.js, families.js,
+  world.js, power.js, events-childhood.js, events-adult.js, data-text.js. A new file goes into index.html, tools/artifact.html and the
+  sw.js SHELL. Top-level names are shared globals: a duplicate const breaks the page, a duplicate function silently overrides one.
 
 ## Conventions
 - Outcomes: `ok|bad|meh(text, fx, causeOfDeath)`. fx keys: money, health, str, smarts, respect, heat, soul (soul -100..100).
 - Health is shown as HP and is your fight points: a life starts with 1-35, bell-shaped around 26 (childHp), capped at 35 up to age 12 and 100 later
   (agreed: HP grows by itself +0-5 a year, up to the cap; healing is not designed yet).
-- Keep it simple: six stats, four nav buttons (Activities (empty for now), Crime (Seek Out a Family), Profile, Age +1), one move per fight round.
-- Only explicitly agreed concepts exist (owner). Removed prototype concepts: crimes, arrests and prison, jobs, activities,
+- Keep it simple: six stats, four nav buttons (Activities, Crime, Profile, Age +1), one move per fight round.
+- Only explicitly agreed concepts exist (owner). On the MVP branch the owner delegated every open decision to an agent team
+  (2026-12-18): `docs/mvp/` records them, and the owner may revise any of them. Removed prototype concepts: crimes, arrests and prison, jobs, activities,
   school and graduation, street ranks, old-age death, heat cooling, crew and lockpicking, random yearly events.
 - Events: `{ id, title, scene: true, when(p), ctx?(p), text(p,c), hint?, choices: [{ label, run(p,c) }] }` or `auto(p,c)` instead of text/choices (hint: a muted line under the text).
   A choice or activity may return `brawl(foe, name, win, lose, flee?)` (foes in `FOES`) to start the fight minigame; health lost in the fight is added to the outcome.
@@ -52,13 +59,14 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
   the alarm wakes a knocked-out guard. Arrows (next move) always show; route dots only with smarts 65+.
   Endings: win (clean), loud (out with the target after an alarm), fled (out without it), caught.
   Context `c`: first, last, full, fam (plus what an event's ctx adds). Write NPC lines without pronouns.
-- Save lives in localStorage under `mafiozo.save.v1`; change the key if the save shape changes incompatibly.
+- Save lives in localStorage under `mafiozo.save.v2` (`P.v`, one `migrate()` in game.js; a v1 save starts a new life); the hall of
+  past lives under `mafiozo.hall.v1`. Change the key if the save shape changes incompatibly.
 
 ## Releasing
-1. `node tools/smoke.js` must print "no page errors".
+1. `node tools/smoke.js` must print "no page errors", and `node tools/smoke.js --report` must show no FAIL.
 2. Bump `CACHE` in `sw.js`.
 3. Republish the artifact: Artifact publish with `url` https://claude.ai/artifact/Fczgbf79W4LJCkRvMvyemV,
-   `file_path` tools/artifact.html, `files` {"css/style.css","js/data.js","js/game.js"} mapped to themselves.
+   `file_path` tools/artifact.html, `files`: css/style.css and every js file that index.html loads, each mapped to itself.
 4. Commit and push. GitHub Pages (when enabled) serves https://mihajloposao.github.io/mafiozo/
 
 ## Vision (owner's decisions, planned top-down; details of each concept are still to be designed together)
@@ -235,4 +243,4 @@ Look: the "Noir Dossier" redesign is in the game (0.34), ported from the artifac
 safe, memory and profile screens were not reviewed by the owner yet. Only the look was ported; rules and numbers are the code's.
 Gold only for family membership and rank; manila paper only for rare moments (a note, the death certificate).
 Minigames fill the screen (showModal(html, 'mgo'), mgHead, a status strip); an outcome lands on the same event sheet (EV).
-Open question for the owner: the death certificate has no "Remarks"/verdict line (no verdict texts exist yet).
+The death certificate has a Remarks line on the MVP branch (texts in js/data-text.js, written by the agent team; the owner may revise them).

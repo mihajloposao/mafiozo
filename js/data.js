@@ -3,10 +3,15 @@
 // Effect keys: money, health, str, smarts, respect, heat.
 
 const CITY = 'Velmora City';
-const DISTRICTS = ['the Narrows', 'Old Quay', 'Southside', 'Harbor Heights', 'Crown Hill', 'Saltmarsh'];
+const DISTRICTS = ['the Narrows', 'Old Quay', 'Southside', 'Harbor Heights', 'Crown Hill', 'Saltmarsh', 'the Strip'];
 const FIRST_M = ['Marco', 'Luca', 'Vito', 'Dante', 'Nico', 'Sal', 'Tony', 'Enzo', 'Ray', 'Frankie', 'Leo', 'Johnny', 'Danny', 'Stefan', 'Milan', 'Victor'];
 const FIRST_F = ['Gia', 'Lena', 'Rosa', 'Mia', 'Carla', 'Nina', 'Sofia', 'Vera', 'Tess', 'Angela', 'Mara', 'Lucia', 'Jess', 'Ana', 'Dina', 'Kat'];
-const LAST = ['Russo', 'Marino', 'Costa', 'Moretti', 'Novak', 'Keane', 'Volkov', 'Esposito', 'Brennan', 'Lombardi', 'Petrov', 'Calloway', 'DeLuca', 'Hart', 'Vance', 'Rinaldi'];
+// Moretti, Volkov, Delacroix and Castellano are reserved for the families: no player or person carries them.
+const LAST = ['Russo', 'Marino', 'Costa', 'Novak', 'Keane', 'Esposito', 'Brennan', 'Lombardi', 'Petrov', 'Calloway', 'DeLuca', 'Hart', 'Vance', 'Rinaldi', 'Bianchi', 'Sokolov', 'Ferrara', 'Doyle'];
+// Longer name lists (08 section 8); the original names stay inside.
+FIRST_M.push('Aldo', 'Bruno', 'Carmine', 'Dario', 'Ettore', 'Fausto', 'Gino', 'Hugo', 'Ivan', 'Jakob', 'Kirill', 'Lazar', 'Marcel', 'Nikola', 'Otto', 'Pavel', 'Remy', 'Silvio', 'Tomas', 'Ugo', 'Vlad', 'Walt', 'Zane', 'Boris');
+FIRST_F.push('Alba', 'Bianca', 'Cleo', 'Dora', 'Elise', 'Fiona', 'Greta', 'Hana', 'Irina', 'Jolene', 'Klara', 'Lola', 'Marta', 'Noor', 'Olga', 'Petra', 'Rita', 'Selma', 'Tamara', 'Una', 'Vesna', 'Wanda', 'Yara', 'Zora');
+LAST.push('Bellini', 'Draganov', 'Fontaine', 'Garrity', 'Hollis', 'Ivanov', 'Kessler', 'Laurent', 'Mercer', 'Nolan', 'Orsini', 'Pryce', 'Quill', 'Rosso', 'Sorel', 'Thorne', 'Ulrich', 'Valentin', 'Whitlock', 'Zanetti');
 const FAMILIES = ['Moretti', 'Volkov', 'Delacroix', 'Castellano'];
 
 // What the street says about each family, and where they meet a newcomer.
@@ -19,6 +24,14 @@ const FAMILY_INFO = {
 // Any family can test you with any of these (event ids), picked at random each try.
 const FAMILY_TESTS = ['ring', 'sneak', 'safe', 'collect'];
 const clan = f => (f === 'Delacroix' ? 'Delacroix' : `${f}s`); // the Morettis, but the Delacroix
+// Family numbers (04 section 6): cut = share of your takings the boss keeps, wageMul/trustMul scale wage and trust gains,
+// setupMul the chance of a set-up, protect = share of a protected place's takings, jobs = job kinds it likes.
+const FAMILIES_DATA = {
+  Moretti: { cut: 0.20, wageMul: 1, trustMul: 0.8, setupMul: 0.5, protect: 0.15, jobs: ['sneak', 'pickup', 'quiet'], perk: 'hide' },
+  Volkov: { cut: 0.25, wageMul: 0.9, trustMul: 1.1, setupMul: 1, protect: 0.12, jobs: ['ring', 'muscle', 'enforce'], perk: 'gym' },
+  Delacroix: { cut: 0.30, wageMul: 1.25, trustMul: 0.9, setupMul: 1.5, protect: 0.18, jobs: ['safe', 'insurance', 'ledger'], perk: 'lawyer' },
+  Castellano: { cut: 0.35, wageMul: 1.5, trustMul: 1, setupMul: 1.2, protect: 0.20, jobs: ['memory', 'collect', 'casino'], perk: 'cash' },
+};
 const FAM_RANKS = ['Associate', 'Soldier', 'Capo', 'Underboss', 'Don'];
 
 // The ring test. Venue and opponent change every time.
@@ -54,6 +67,21 @@ const PARENTS = [
   'Your father drives a cab and says he has "friends downtown." Your mother says nothing.',
   'You were raised by your grandmother above her bakery on Crown Hill.',
 ];
+// One small bonus per parents card (00 5.5), same order as PARENTS; applied once at age 5 by applyParents(index).
+const PARENT_BONUS = [
+  { fx: { str: 3 }, text: 'Boat grease under your nails: strength +3.' },
+  { fx: { money: 150 }, text: 'A drawer of laundromat cash: $150.' },
+  { fx: { respect: 2 }, flag: { knowsFamilies: true }, text: '"Friends downtown" know your name: respect +2.' },
+  { fx: { soul: 5 }, flag: { grandmaRegen: true }, text: 'Grandmother\'s bakery taught you right from wrong: soul +5.' },
+];
+function applyParents(i) {
+  const b = PARENT_BONUS[i];
+  if (!b || !P) return null;
+  P.origin = { parents: i };
+  if (b.flag) Object.assign(P.flags = P.flags || {}, b.flag);
+  applyFx(b.fx);
+  return b.text;
+}
 
 // Respect titles, lowest first.
 // Early-childhood memories for the 'Born' block at the start of a life.
@@ -429,7 +457,7 @@ const EVENTS = [
         ? ok(`One joke, and the whole yard was laughing at ${c.first} instead of you.`, { respect: 4 })
         : yardFight(c, { respect: -3 }, `The joke fell flat. Nobody laughed, and ${c.first} swung first.`)) },
     ] },
-  { id: 'uncle', title: (p, c) => `Uncle ${c.u}`, scene: true, when: () => true, ctx: () => ({ u: pick(FIRST_M), why: pick(UNCLE_WHYS) }),
+  { id: 'uncle', title: (p, c) => `Uncle ${c.u}`, scene: true, when: () => true, ctx: () => ({ u: relativeName('uncle'), why: pick(UNCLE_WHYS) }),
     text: (p, c) => c.why.replace('{u}', c.u), hint: SLING_HINT,
     choices: [{ label: 'Take the shot', run: (p, c) => ({ sling: { scene: 'cans', end: (grade, hits) => uncleEnd(c, grade, hits) } }) }] },
   { id: 'bet', title: 'The Bet', scene: true, when: () => true, ctx: () => ({ why: pick(BET_WHYS) }),
@@ -440,7 +468,7 @@ const EVENTS = [
         ? meh(`"Some of us have better things to do than shoot garbage." Even ${c.first} grins.`, { respect: -1 })
         : bad(`"Chicken," says ${c.first}, and by Monday the whole block is clucking.`, { respect: -5 })) },
     ] },
-  { id: 'windows', title: 'The Corner House', scene: true, when: () => true, ctx: () => ({ o: pick(LAST), why: pick(WINDOW_WHYS) }),
+  { id: 'windows', title: 'The Corner House', scene: true, when: () => true, ctx: () => ({ o: neighborName(), why: pick(WINDOW_WHYS) }),
     text: (p, c) => c.why.replaceAll('{n}', c.first).replaceAll('{o}', c.o), hint: SLING_HINT,
     choices: [
       { label: 'Do it', run: (p, c) => ({ sling: { scene: 'house', end: (grade, hits) => windowsEnd(c, grade, hits) } }) },
