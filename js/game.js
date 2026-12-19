@@ -48,7 +48,11 @@ function newLife(first, last, gender) {
   ensureV2(P);
   newYear();
   note(`You were born in ${CITY}, in ${P.district}. It's a ${gender === 'M' ? 'boy' : 'girl'}.`);
-  note(pick(PARENTS));
+  const pi = rnd(0, PARENTS.length - 1);
+  note(PARENTS[pi]);
+  if (typeof rollCity === 'function') rollCity();
+  const pt = typeof applyParents === 'function' ? applyParents(pi) : null;
+  if (pt) note(pt);
   [...new Set([pick(KID_MEMORIES), pick(KID_MEMORIES)])].forEach(t => note(t)); // a couple of early memories
   P.age = 5; // life starts in earnest at five, with the first challenge
   newYear();
@@ -61,6 +65,7 @@ function newLife(first, last, gender) {
 
 function newYear() {
   P.done = {};
+  P.big = 0;
   P.log.push({ age: P.age, items: [] });
   if (P.log.length > 100) P.log.shift();
 }
@@ -167,7 +172,7 @@ registerHook('saveAndRender', () => {
   setTimeout(() => { if (P && P.alive && P.age === age && modal.hidden && sheet.hidden) nextEvent(); }, 520);
 });
 
-function ageUp() { runYear(); }
+function ageUp() { UI.recap = false; runYear(); }
 
 // The yearly challenge: first a minigame that fits the age (never the same one twice in a row when there is a
 // choice), then one of its stories, so every minigame comes up equally often however many stories it has.
@@ -209,7 +214,7 @@ const evOf = (e, c) => ({ title: titleOf(e, c), kicker: `Age ${P.age} · Event`,
   fam: FAMILY_TESTS.includes(e.id) ? c.fam : COLLECT_NIGHT.includes(e.id) ? P.collect?.fam : null });
 
 function showEvent(e, c) {
-  EV = { ...evOf(e, c), text: e.text(P, c), hint: e.hint, choices: e.choices.map(ch => (typeof ch.label === 'function' ? ch.label(P, c) : ch.label)) };
+  EV = { ...evOf(e, c), text: typeof e.text === 'function' ? e.text(P, c) : e.text, hint: e.hint, choices: e.choices.map(ch => (typeof ch.label === 'function' ? ch.label(P, c) : ch.label)), cast: castOf(e, c) };
   showModal(eventSheet(EV));
 }
 
@@ -228,8 +233,8 @@ const play = (r, title) => (r.fight ? startFight(r, title) : r.sneak ? startSnea
 // Puts an outcome into the life (stats, extras, log line, death at 0 HP). Returns the stat summary text.
 function settle(r) {
   const fx = applyFx(r.fx);
-  applyEx(r.ex);
   note(r.text, r.tone || 'meh', fx);
+  applyEx(r.ex);
   if (P.health <= 0 && P.alive) die(r.cause || 'Your injuries were too much');
   return fx;
 }
@@ -249,7 +254,7 @@ function resolve(r, title) {
 }
 
 // Stamps and stat lines. An fx summary reads like "+$300 · Respect +4 · Heat -2".
-const STAMP = { good: 'Good', bad: 'Bad', meh: 'Noted' };
+const STAMP = { good: 'Good', bad: 'Bad', meh: 'Noted', arrested: 'Arrested', released: 'Released', entry: 'Entry' };
 const stamp = (tone, size = '') => (STAMP[tone] ? `<em class="stamp ${tone} ${size}">${STAMP[tone]}</em>` : '');
 const fxParts = fx => fx.split(' · ').map(s => {
   const m = s.match(/^(.+) ([+-]\d+)$/), [label, v] = m ? [m[1], m[2]] : ['Cash', s], minus = v.startsWith('-');
@@ -257,6 +262,13 @@ const fxParts = fx => fx.split(' · ').map(s => {
 });
 const leads = fx => `<div class="leads">${fxParts(fx).map(f => `<div class="lead"><span>${esc(f.label)}</span><i></i><b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b></div>`).join('')}</div>`;
 const chips = fx => fxParts(fx).map(f => `<span class="fxs">${esc(f.label)} <b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b></span>`).join('');
+
+// Up to three named people on an event (c.cast, or e.cast(p, c)): chips with name, role and how they feel about you.
+function castOf(e, c) {
+  const list = (typeof e.cast === 'function' ? e.cast(P, c) : c.cast) || [];
+  return list.map(w => (typeof w === 'string' && typeof person === 'function' ? person(w) : w)).filter(w => w && w.name).slice(0, 3);
+}
+const castStrip = cast => (cast && cast.length ? `<div class="cast">${cast.map(w => `<span>${esc(w.name)}${w.role ? ` · ${esc(w.role)}` : ''}${typeof feel === 'function' ? ` · ${esc(feel(w))}` : ''}</span>`).join('')}</div>` : '');
 
 // The event sheet: drops over the dossier with the choices; after a pick (or the minigame it started) the same sheet
 // shows what you chose, the outcome with its stamp and stat lines, and the stats with what changed.
@@ -267,7 +279,7 @@ function eventSheet(ev, out) {
     : `<div class="outc">${ev.chosen ? `<div class="opt chosen"><i class="box">X</i><span>${esc(ev.chosen)}</span></div>` : ''}
       <div class="out"><div class="out-row"><p>${esc(out.text)}</p>${stamp(out.tone, 'lg')}</div>${out.fx ? leads(out.fx) : ''}</div></div>`;
   return `<div class="evs${out?.still ? ' still' : ''}" role="dialog" aria-modal="true" aria-label="${esc(ev.title)}"><span class="clip l" aria-hidden="true"></span>
-    <div class="evs-in">${head}${text}${body}<div class="gap"></div>${out ? '<button class="stamp-btn" data-do="next">Continue</button>' : ''}${statGrid(out?.moved)}</div></div>`;
+    <div class="evs-in">${head}${castStrip(ev.cast)}${text}${body}<div class="gap"></div>${out ? '<button class="stamp-btn" data-do="next">Continue</button>' : ''}${statGrid(out?.moved)}</div></div>`;
 }
 
 // ---------- fights ----------
@@ -1471,10 +1483,10 @@ function statGrid(d = {}, cls = '', pop = false) {
 }
 // ---------- moves: the Activities and Crime menus are built from MOVES (02, 13 section 3) ----------
 
-const TABS = { activities: [['school', 'School'], ['self', 'Self'], ['people', 'People'], ['money', 'Money']], crime: [['solo', 'Solo'], ['org', 'Organisation']] };
-const TAB_OF = { school: 'school', self: 'self', people: 'people', money: 'money', solo: 'solo', org: 'org' };
+const TABS = { activities: [['school', 'School'], ['self', 'Self'], ['people', 'People'], ['money', 'Money'], ['inside', 'Inside']], crime: [['solo', 'Solo'], ['org', 'Organisation'], ['plans', 'Plans']] };
+const TAB_OF = { school: 'school', self: 'self', people: 'people', money: 'money', solo: 'solo', org: 'org', inside: 'inside', plans: 'plans' };
 const MENU_MAX = 6;
-const bigSlots = () => tuned('bigSlots', 2) - (P.age >= 60 && standingNow(P) < 4 ? 1 : 0);
+const bigSlots = () => (P.state === 'prison' ? 1 : tuned('bigSlots', 2) - (P.age >= 60 && standingNow(P) < 4 ? 1 : 0));
 const priceOf = m => (typeof m.price === 'function' ? m.price(P) : m.price) || {};
 const moveTab = m => TAB_OF[m.tab || m.group] || 'self';
 const isPrisonMove = m => !!m.prison || /^p:|^serve$/.test(m.id);
@@ -1500,16 +1512,22 @@ const movesOf = menu => MOVES.filter(m => m.menu === menu && moveShown(m));
 // A move with a place asks which one; candidates come from the city (PLACES, city.js) the player knows, at most 6.
 function placesFor(m) {
   if (!m.where || typeof PLACES === 'undefined') return null;
-  const all = PLACES.filter(pl => pl.type === m.where || pl.id === m.where), known = new Set((P.known && P.known.places) || []);
+  const all = PLACES.filter(pl => pl.type === m.where || pl.id === m.where || (pl.moves || []).includes(m.where)), known = new Set((P.known && P.known.places) || []);
   const ours = all.filter(pl => known.has(pl.id));
   return (ours.length ? ours : all).slice(0, 6);
 }
 
 // Tap on a move: charge, count, run. Returns the outcome (headless callers use it; the UI plays it).
-function startMove(id, placeId) {
+function startMove(id, placeId, personId) {
   const m = MOVES.find(x => x.id === id);
-  if (!m || !moveStatus(m).ok) return null;
+  if (!m || !moveShown(m) || !moveStatus(m).ok) return null;
   const c = makeCtx({ ctx: m.ctx });
+  if (m.pick && personId == null && !HEADLESS) { // a move that acts on a known person asks which one
+    const who = m.pick();
+    if (who.length > 1) { UI.pick = id; UI.picker = 'person'; return openSheet('person'), null; }
+    if (who.length === 1) c.person = who[0];
+  }
+  if (personId != null && typeof person === 'function') c.person = person(personId);
   const places = placesFor(m);
   if (places && placeId == null) {
     if (places.length > 1 && !HEADLESS) { UI.pick = id; return openSheet('place'), null; }
@@ -1526,8 +1544,8 @@ function startMove(id, placeId) {
   EV = null;
   return { m, c, r: m.run(P, c) || meh('Nothing came of it.') };
 }
-function doMove(id, placeId) {
-  const go = startMove(id, placeId);
+function doMove(id, placeId, personId) {
+  const go = startMove(id, placeId, personId);
   if (go) play(go.r, go.m.label);
 }
 
@@ -1563,6 +1581,10 @@ function menuSheet(menu, title) {
 
 const SHEETS = {
   activities() { return menuSheet('activities', 'Activities'); },
+  person() {
+    const m = MOVES.find(x => x.id === UI.pick), who = (m && m.pick && m.pick()) || [];
+    return ['Who?', list(who.slice(0, 6).map(w => `<button class="item" data-pp="${esc(m.id)}|${esc(w.id)}"><span class="nm">${esc(w.name)}</span><span class="ds">${esc([w.role, typeof feel === 'function' ? feel(w) : ''].filter(Boolean).join(' · '))}</span></button>`))];
+  },
   place() {
     const m = MOVES.find(x => x.id === UI.pick), places = (m && placesFor(m)) || [];
     return ['Where?', list(places.map(pl => `<button class="item" data-pl="${esc(m.id)}|${esc(pl.id)}"><span class="nm">${esc(pl.name)}</span><span class="ds">${esc(pl.district || '')}</span></button>`))];
@@ -1628,7 +1650,7 @@ function render(opt = {}) {
   }).join('');
   app.innerHTML = `
     <header class="top">
-      <div class="tabrow"><div class="tab"><span>${esc(P.last)}, ${esc(P.first)}</span></div>${P.fam ? `<div class="famid"><span>${esc(P.fam.name)}<small>${FAM_RANKS[P.fam.rank]}</small></span>${seal(P.fam.name, true)}</div>` : ''}</div>
+      <div class="tabrow"><div class="tab"><span>${esc(P.last)}, ${esc(P.first)}</span></div>${P.state === 'prison' ? '<div class="tab inmate"><span>INMATE</span></div>' : ''}${P.fam ? `<div class="famid"><span>${esc(P.fam.name)}<small>${FAM_RANKS[P.fam.rank]}</small></span>${seal(P.fam.name, true)}</div>` : ''}</div>
       <div class="folder">
         <div class="fld age"><small>Age</small><b class="num">${flip(P.age)}</b></div>
         <div class="fld year"><small>Year</small><b class="num">${flip(P.born + P.age)}</b></div>
@@ -1636,7 +1658,8 @@ function render(opt = {}) {
       </div>
       <div class="strip2"><span><small>Stage</small>${esc(P.state === 'prison' && P.prison ? `Year ${(P.prison.term || 0) - (P.prison.left || 0) + 1} of ${P.prison.term}` : stageOf(P))}</span><span><small>Law</small>${esc(lawLabel(P))}</span>${bigPips()}</div>
     </header>
-    <main class="log" id="log">${log}</main>
+    <main class="log" id="log">${UI.recap ? `<p class="recap">${esc(recapLine())}</p>` : ''}${log}</main>
+    ${(n => `<button class="goal" ${n.go ? `data-${n.go === 'age' ? 'do' : 'sheet'}="${n.go}"` : 'disabled'}>${esc(n.text)}</button>`)(nudge())}
     <section class="stats" aria-label="Stats">${statGrid(opt.moved, '', true)}</section>
     <nav class="nav">
       <button data-sheet="activities">Activities</button>
@@ -1650,6 +1673,21 @@ function render(opt = {}) {
 }
 
 // Types a heading out letter by letter, with a caret.
+// One muted line when a save is resumed (13 section 2), and the line under the log: the one thing that matters now.
+function recapLine() {
+  const last = P.log.length ? P.log[P.log.length - 1].items.slice(-1)[0] : null;
+  return [`Age ${P.age}`, finalTitleNow(), lawLabel(P), last ? `last: ${last.text.replace(/\.$/, '').slice(0, 60)}` : ''].filter(Boolean).join(' · ');
+}
+const finalTitleNow = () => (P.fam ? FAM_RANKS[P.fam.rank] : stageOf(P));
+function nudge() {
+  if (P.pending.length) return { text: 'Something is waiting for you.', go: 'age' };
+  if (P.state === 'prison') return { text: `Inside, ${plural(P.prison.left, 'year')} to go. Keep your head down, or do not.`, go: 'activities' };
+  if (P.age <= 12) return { text: 'Nothing urgent. Childhood is patient, too.', go: null };
+  if (P.heat >= 50) return { text: 'The law is close. A quiet year would help.', go: 'activities' };
+  if (P.debt > 0) return { text: `You owe ${cash(P.debt)}.`, go: 'life' };
+  if (P.age >= 16 && !P.fam && P.age < 30) return { text: 'The families are listening for new names.', go: 'crime' };
+  return { text: 'Nothing urgent. The city is patient.', go: 'life' };
+}
 const bigPips = () => { const n = bigSlots(); return `<span class="pips" aria-label="Big jobs left this year"><small>Big</small><span>${[0, 1].map(i => `<i class="pip${i >= n ? ' off' : i < P.big ? ' on' : ''}"></i>`).join('')}</span></span>`; };
 
 function typeIn(el) {
@@ -1776,6 +1814,7 @@ document.addEventListener('click', e => {
   else if (d.move) strike(d.move);
   else if (d.seek) seekFamily(d.seek);
   else if (d.mv) doMove(d.mv);
+  else if (d.pp) { const [mv, pp] = d.pp.split('|'); doMove(mv, undefined, pp); }
   else if (d.pl) { const [mv, pl] = d.pl.split('|'); doMove(mv, pl); }
   else if (d.tab) { const [menu, k] = d.tab.split(':'); UI.tab[menu] = k; UI.more = false; openSheet(menu); }
   else if (d.more) { UI.more = true; openSheet(UI.menu); }
@@ -1931,6 +1970,7 @@ if (DEV || window.DEBUG_FORCE) {
 function start(data) {
   P = migrate(data && data.P) || load();
   if (P && P.alive && P.live) settleLive();
+  UI.recap = !!(P && P.alive && !data?.P && P.log.length);
   render();
   if (P && P.alive && modal.hidden) nextEvent();
 }
