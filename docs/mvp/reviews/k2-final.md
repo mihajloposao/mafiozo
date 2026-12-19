@@ -32,3 +32,23 @@ Fix: add these as assertions in `tools/smoke.js --report` with scripted bots wri
 
 ## Verdict
 No BLOCKER left. F1 and F2 should be closed before the owner sees a "complete" build, because without them nobody can say the three directions reach their top; F3 is a one-line initialiser; the rest is polish. Owners: F1 B-A (tools), F2 B-B (power.js) and B-A (bots), F3 B-B, F4 B-A (families.js) with B-B (power.js lines), F5 B-B, F6 both, F7 B-B, F8 orchestrator.
+
+## Sign-off (session branch 8925a87)
+
+Checked read only: `node tools/smoke.js --report` (37 of 37 PASS, no page errors), the plain UI `node tools/smoke.js` (3 random lives, no page errors), 180 headless lives over three seeds (60 each, 90 years): no exception, every life's `P` survives a JSON round trip, a reload at age 30 keeps age, alive state and `P.world.fam`.
+
+**Fixed:** F1 (the report now asserts world tick 0.4 ms, deed expiry, 10 of 10 offers, the refuse-all bot at 98%, prison years 7.0, early and natural death, money, heat, scripted family and solo bots), F2 (family bot standing 5 in 85%, solo rung 4 in 65%; the org bot is not asserted yet), F3 (`P.world` initialised in `ensureV2`), F4, F5, F6, F8, and the `resolve()` const crash. Wave 1 and 2 items stay fixed.
+
+**Still open:**
+- No assertion yet for the own-organisation bot (builders report 15% reaching standing 5) or for the raid-rate scenario (wave 2 #3) and pupils reappearing (#4). Add them, or accept the manual numbers.
+- The tier-5 strongest-family check is still in progress (B-B).
+- Random bots still rarely end inside a family or as an org boss (180 lives: inside2 3, own 0), so those paths are only proven by scripted bots.
+
+**Known risks for the owner:**
+1. Balance is tuned by bots, not people: expect the first human playtest to move `TUNE` (caught chance, living cost, offer cooldowns).
+2. The UI smoke shows a child dying at 7 and another life at 18 in three samples: confirm the childhood fight and sneak stakes feel fair (CLAUDE.md "a fist fight never scars" is kept, but HP 0 kills).
+3. A save is up to about 92 KB; fine for localStorage, but the 100-year log could be trimmed further.
+4. Offers and stories repeat across lives; the content pool (52 stories, 20 beats) is the likeliest source of "I have seen this" after a few lives.
+5. Old v1 saves are dropped, not migrated.
+
+Verdict: signed off for an owner playtest; open items are tests, not defects.

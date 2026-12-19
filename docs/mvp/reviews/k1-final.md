@@ -34,3 +34,22 @@ None. No page errors; every life ends in a certificate.
 
 ## Verdict
 The game is playable and the voice survives contact with the build. It is not yet one a stranger retells: the content that makes lives different (people, echoes, offers) is buried by repeated filler. Fix 1-3 and 5 first; they are data changes of an hour.
+
+## Sign-off (branch tip 8925a87)
+
+Checked: a device run at 390x844 (one scripted life) and the `--report` sample logs and death list.
+
+**Fixed (verified):** report cards vary and no longer print every year; obituaries are for Dons and people met, with new tail lines ("The flowers arrived before the news did"); the beats no longer repeat inside a block; the debt line is gone from the samples; the hired-gun deaths now name the family and the method ("Cornered in an alley by the Delacroix: a bomb under the car"); the DEAD stamp exists; the stray "Cash Gia" chip is gone; the start-screen name input is now 44 px.
+
+**Still open:**
+1. **The late game is a ledger.** Ages 59-67 in both samples read "Strength -1. Your places and rackets paid $1,000. Rent, food and the usual: $1,200." every year. Collapse into one line per five years and give old age 2-3 real events (an old rival, a grandchild, the will). Owner: world.js, events-adult.js, data-text.js.
+2. **Violence nearly vanished.** Violent deaths are about 15 of 300 now (the rest are natural), and "families joined" in the sample is steady. The hit fix was right, but a stranger now meets almost no mortal danger before 50. Raise the chance a little for lives at standing 3+ with heat 50+. Owner: world.js, tune.js.
+3. **Layout:** the red DEAD stamp (`EM.stamp dead lg`) overflows its box, and the certificate form rows (`cf-row`, `cf`) are measured at x -176..0, so they are partly off screen at 390 px. Check by eye. A 13 px checkbox remains. Owner: css/style.css.
+4. Add the "most repeated line" assertion to tools/smoke.js so repetition cannot return.
+
+**Three things the owner should look at first when playing:**
+1. Ages 5-17 on the phone: do the yard, slingshot and school years feel quick, funny and never empty?
+2. The first adult year after 18: do the three offers and the goal line tell you what to do, and does a failed crime hurt without killing at once?
+3. The last 15 years of a life that reaches 60: is it boring, and does the certificate make you want a second life?
+
+No BLOCKER. Signed off for a playtest by the owner.
