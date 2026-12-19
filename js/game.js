@@ -267,11 +267,13 @@ function resolve(r, title) {
 const STAMP = { dead: 'Dead', good: 'Good', bad: 'Bad', meh: 'Noted', arrested: 'Arrested', released: 'Released', entry: 'Entry', promoted: 'Promoted', demoted: 'Demoted' };
 const stamp = (tone, size = '') => (STAMP[tone] ? `<em class="stamp ${tone} ${size}">${STAMP[tone]}</em>` : '');
 const fxParts = fx => fx.split(' · ').map(s => {
-  const m = s.match(/^(.+) ([+-]\d+)$/), [label, v] = m ? [m[1], m[2]] : ['Cash', s], minus = v.startsWith('-');
+  const m = s.match(/^(.+) ([+-]\d+)$/);
+  if (!m && !/^[+\-−]?\$/.test(s)) return { label: s, val: '' }; // a plain note ("Petra thinks more of you"), not a number
+  const [label, v] = m ? [m[1], m[2]] : ['Cash', s], minus = v.startsWith('-');
   return { label, val: minus ? `−${v.slice(1)}` : v, good: label === LABEL.heat ? minus : !minus }; // less heat is good
 });
-const leads = fx => `<div class="leads">${fxParts(fx).map(f => `<div class="lead"><span>${esc(f.label)}</span><i></i><b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b></div>`).join('')}</div>`;
-const chips = fx => fxParts(fx).map(f => `<span class="fxs">${esc(f.label)} <b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b></span>`).join('');
+const leads = fx => `<div class="leads">${fxParts(fx).map(f => `<div class="lead"><span>${esc(f.label)}</span>${f.val ? `<i></i><b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b>` : ''}</div>`).join('')}</div>`;
+const chips = fx => fxParts(fx).map(f => `<span class="fxs">${esc(f.label)}${f.val ? ` <b class="${f.good ? 'c-up' : 'c-down'}">${esc(f.val)}</b>` : ''}</span>`).join('');
 
 // Up to three named people on an event (c.cast, or e.cast(p, c)): chips with name, role and how they feel about you.
 function castOf(e, c) {
@@ -1821,7 +1823,7 @@ function renderDeath() {
     return `<div><span>${label}</span><b${warn ? ' class="warn"' : ''}>${k === 'soul' && v > 0 ? '+' : ''}${num(v)}</b></div>`;
   }).join('');
   app.innerHTML = `
-    <section class="dead">
+    <section class="dead-scr">
       <div class="cert-wrap"><article class="cert" aria-label="Certificate of death">
         <i class="hole a"></i><i class="hole b"></i><span class="pclip" aria-hidden="true"></span>
         <div class="cert-top"><span>Form VC-9</span><span>Case No. ${caseNo}</span></div>

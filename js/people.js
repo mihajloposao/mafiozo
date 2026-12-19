@@ -82,7 +82,7 @@ function rollPeople() {
   ['F', 'M'].forEach(g => makePerson('parent', { last: P.last, gender: g, age: rnd(26, 40), origin: 'your parent', op: rnd(20, 50) }));
   const uncle = makePerson('relative', { last: P.last, gender: 'M', age: rnd(30, 50), origin: 'your uncle', op: rnd(10, 40) }); uncle.kin = 'uncle';
   const cousin = makePerson('relative', { last: P.last, age: rnd(5, 14), origin: 'your cousin', op: rnd(5, 30) }); cousin.kin = 'cousin';
-  const gp = makePerson('relative', { last: P.last, age: rnd(60, 75), origin: 'your grandparent', op: rnd(30, 60) }); gp.kin = 'grandparent';
+  [['M', 'grandpa', 'your grandfather'], ['F', 'grandma', 'your grandmother']].forEach(([gender, kin, origin]) => { makePerson('relative', { last: P.last, gender, age: rnd(60, 75), origin, op: rnd(30, 60) }).kin = kin; });
   const nb = makePerson('neighbor', { gender: 'M', age: rnd(60, 78), origin: 'the old man down the street', arch: pick(['lion', 'hardhead', 'straight']) }); nb.kin = 'neighbor';
   FAMILIES.forEach(f => fillLeadership(f));
   makePerson('detective', { origin: 'Southside Precinct' });

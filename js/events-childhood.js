@@ -96,7 +96,7 @@ sneakStory('night-roof', 'The Roof', 10, 14, 'school_roof', () => 'You want to s
   }, { alt: () => meh('You stayed down.') }));
 
 // ---------- safe stories ----------
-story({ game: 'safe', min: 10, max: 14 }, { id: 'grandma-tin', title: 'Grandma\'s Tin', ctx: () => castKin('grandparent'),
+story({ game: 'safe', min: 10, max: 14 }, { id: 'grandma-tin', title: 'Grandma\'s Tin', ctx: () => castKin('grandma'),
   text: () => 'Grandma\'s tin box holds the burial money and a code. The code is the birthday of someone who is dead.',
   choices: ['Open it and take it', 'Open it and give it back'].map((label, i) => ({ label, run: (p, c) => ({ safe: safeJob('grandma-tin', 0, (how, tries) => {
     if (how === 'open') return ok(i === 0 ? 'The tin held coins and older receipts. You kept the coins.' : 'The tin held coins and older receipts. You put the coins back and said nothing.', i === 0 ? { smarts: 3, soul: -2, money: 20 } : { smarts: 3, soul: 3 }, null, opEx(c, i === 0 ? -5 : 5));
@@ -116,7 +116,7 @@ const memStory = (id, title, min, max, theme, text, mk, labels) => story({ game:
   choices: labels.map((label, i) => ({ label, run: (p, c) => mk.run(p, c, i) })) });
 const memRun = (theme, ends) => (p, c, i) => (ends.skip && ends.skip(p, c, i)) || ({ memory: memoryJob(theme, 0, (how, taken) => ends.end(p, c, i, grade('memory', how, { goal: MEMORY_THEMES[theme].goal, taken })), { place: ends.place || '' }) });
 memStory('chess-grandpa', 'Chess with Grandpa', 5, 12, 'chess', () => 'Grandpa sets out the pieces. "Chess is only remembering what the other one wants."', {
-  ctx: () => castKin('grandparent'),
+  ctx: () => castKin('grandpa'),
   run: memRun('chess', { place: 'the kitchen table', end: (p, c, i, g) => {
     const cheat = i === 1;
     if (cheat && chance(0.4)) return bad('Grandpa watched you tilt the table and said nothing, loudly.', { respect: -2, soul: -3 }, null, opEx(c, -10));

@@ -142,12 +142,12 @@ const sel = {
     DEBUG.setSeed(null);
     return { out, samples };
   }, { n, seed: SEED == null ? 1 : SEED });
-  // A natural death through the real Age +1 button: the certificate (.dead) shows and the save says the life is over.
+  // A natural death through the real Age +1 button: the certificate (.dead-scr) shows and the save says the life is over.
   const uiDeath = async () => {
     await page.evaluate(() => { DEBUG.newLife('Ui', 'Death', 'M'); DEBUG.setState({ age: 60, health: 100 }); P.pending = []; P.dieAt = 60; P.state = 'free'; save(); render(); });
     await page.evaluate(() => document.querySelector('[data-do=age]').click());
     await page.waitForTimeout(150);
-    return page.evaluate(() => { const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return !!document.querySelector('.dead') && !P.alive && !!saved && saved.alive === false; });
+    return page.evaluate(() => { const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return !!document.querySelector('.dead-scr') && !P.alive && !!saved && saved.alive === false; });
   };
   // Scenario and structure checks (wave-1 acceptance 3-5); returns plain data for the assertions.
   const debugScenarios = () => page.evaluate(() => {
@@ -190,7 +190,7 @@ const sel = {
     }
     autoPlay = origAuto;
     // Save round trip: what load() returns is what was saved, field for field.
-    DEBUG.newLife('Save', 'Trip', 'F'); DEBUG.runYears(25, {});
+    for (let t = 0; t < 5 && (t === 0 || !P.alive); t++) { DEBUG.newLife('Save', 'Trip', 'F'); DEBUG.runYears(25, {}); } // a life that is still alive at 30
     if (P.alive) { save(); const back = load(); res.save = JSON.stringify(back) === JSON.stringify(JSON.parse(JSON.stringify(P))); } else res.save = 'dead';
     // Every challenge, moral and school story instantiates: text without "undefined" or "{", every choice applies.
     const bad = [];
