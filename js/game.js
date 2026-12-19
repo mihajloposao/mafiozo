@@ -238,7 +238,7 @@ function settle(r) {
   let fx = applyFx(r.fx);
   const extra = [];
   if (r.ex && r.ex.trust && P.fam) extra.push(`Trust ${signed(r.ex.trust)}`);
-  if (r.ex && r.ex.op && typeof person === 'function') for (const [id, n] of Object.entries(r.ex.op)) { const w = person(id); if (w && n) extra.push(`${w.first || w.name} ${signed(n)}`); }
+  if (r.ex && r.ex.op && typeof person === 'function') for (const [id, n] of Object.entries(r.ex.op)) { const w = person(id); if (w && n) extra.push(n > 0 ? `${w.first || w.name} thinks more of you` : `${w.first || w.name} thinks less of you`); }
   if (extra.length) fx = [fx, ...extra].filter(Boolean).join(' · ');
   note(r.text, r.tone || 'meh', fx);
   applyEx(r.ex);
@@ -252,6 +252,7 @@ function resolve(r, title) {
   if (P) P.live = null;
   const was = Object.fromEntries(STATS.map(([k]) => [k, P[k]])), tone = r.tone || 'meh';
   const fx = settle(r);
+  if (!P.alive) tone = 'dead';
   save();
   const still = !modal.hidden && !!modal.querySelector('.evs'); // the choice was made on this sheet: no new drop
   render();
@@ -263,7 +264,7 @@ function resolve(r, title) {
 }
 
 // Stamps and stat lines. An fx summary reads like "+$300 · Respect +4 · Heat -2".
-const STAMP = { good: 'Good', bad: 'Bad', meh: 'Noted', arrested: 'Arrested', released: 'Released', entry: 'Entry', promoted: 'Promoted', demoted: 'Demoted' };
+const STAMP = { dead: 'Dead', good: 'Good', bad: 'Bad', meh: 'Noted', arrested: 'Arrested', released: 'Released', entry: 'Entry', promoted: 'Promoted', demoted: 'Demoted' };
 const stamp = (tone, size = '') => (STAMP[tone] ? `<em class="stamp ${tone} ${size}">${STAMP[tone]}</em>` : '');
 const fxParts = fx => fx.split(' · ').map(s => {
   const m = s.match(/^(.+) ([+-]\d+)$/), [label, v] = m ? [m[1], m[2]] : ['Cash', s], minus = v.startsWith('-');
@@ -288,7 +289,7 @@ function eventSheet(ev, out) {
     : `<div class="outc">${ev.chosen ? `<div class="opt chosen"><i class="box">X</i><span>${esc(ev.chosen)}</span></div>` : ''}
       <div class="out"><div class="out-row"><p>${esc(out.text)}</p>${stamp(out.tone, 'lg')}</div>${out.fx ? leads(out.fx) : ''}</div></div>`;
   return `<div class="evs${out?.still ? ' still' : ''}" role="dialog" aria-modal="true" aria-label="${esc(ev.title)}"><span class="clip l" aria-hidden="true"></span>
-    <div class="evs-in">${head}${castStrip(ev.cast)}${text}${body}<div class="gap"></div>${out ? '<button class="stamp-btn" data-do="next">Continue</button>' : ''}${statGrid(out?.moved)}</div></div>`;
+    <div class="evs-in">${head}${castStrip(ev.cast)}${text}${body}<div class="gap"></div>${out ? `<button class="stamp-btn" data-do="next">${out.tone === 'dead' ? 'Face it' : 'Continue'}</button>` : ''}${statGrid(out?.moved)}</div></div>`;
 }
 
 // ---------- fights ----------
@@ -2025,12 +2026,14 @@ function runYears(n, bot = {}) {
   return { ...stats, alive: !!(P && P.alive), age: P && P.age, money: P && P.money, heat: P && P.heat, standing: P && standingNow(P), cause: P && P.cause, title: P && !P.alive ? finalTitle(P) : '' };
 }
 
+if (DEV) { const sd = new URLSearchParams(location.search).get('seed'); if (sd != null && sd !== '') seedRandom(+sd); }
 if (DEV || window.DEBUG_FORCE) {
   window.DEBUG = {
     setSeed: seedRandom,
     newLife(first = 'Test', last = 'Dummy', g = 'M') { HEADLESS = true; try { newLife(first, last, g); } finally { HEADLESS = false; } return P; },
     setState(obj) { if (!P) return null; deepMerge(P, obj); if (typeof ensureV2 === 'function') ensureV2(P); save(); render(); return P; },
     runYears,
+    startMinigame(kind) { ({ sling: startSlingTest, memory: startMemoryTest, safe: typeof startSafeTest === 'function' ? startSafeTest : null, sneak: typeof startSneakTest === 'function' ? startSneakTest : null }[kind] || (() => null))(); },
     get P() { return P; },
   };
 }

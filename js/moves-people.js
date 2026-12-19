@@ -62,9 +62,9 @@ MOVES.push(
       shift(who, -30);
       return bad(`${nm(who)} did not scare. There was a scuffle, and a small crowd.`, { heat: 3, soul: -5, health: -rnd(1, 4), respect: -2 });
     } },
-  { ...PEOPLE, id: 'recruit', label: 'Recruit', desc: 'Someone who would follow you.', ages: [18, 99], req: p => peopleReady() && knownFriends().some(w => w.op >= 25), who: 'known', pick: () => knownFriends().filter(w => w.op >= 25),
+  { ...PEOPLE, id: 'recruit', label: 'Recruit', desc: 'Someone who would follow you.', ages: [18, 99], req: p => peopleReady() && knownFriends().some(w => w.op >= 15), who: 'known', pick: () => knownFriends().filter(w => w.op >= 15),
     run: (p, c) => {
-      const who = c.person || knownFriends().find(w => w.op >= 25), r = talk(who, 'recruit');
+      const who = c.person || knownFriends().find(w => w.op >= 15), r = talk(who, 'recruit');
       if (!r.ok) { shift(who, -5); return meh(`${nm(who)} said no, kindly. The kind kind.`); }
       if (typeof crewApply === 'function') crewApply({ add: [who.id] });
       return ok(`${nm(who)} shook on it. You are somebody's boss now.`, { respect: 1 }, '', { crew: { add: [who.id] } });

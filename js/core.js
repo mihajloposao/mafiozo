@@ -30,6 +30,7 @@ function ensureV2(p) {
     checkups: 0, trained: 0, seen: {} };
   for (const k in d) if (p[k] == null) p[k] = d[k];
   if (p.dieAt == null) p.dieAt = drawDieAt();
+  if (typeof ensureWorld === 'function') ensureWorld(p);
   if (p.fam && p.fam.trust == null) p.fam.trust = 30;
   const t = p.tally || (p.tally = {});
   for (const [k, v] of Object.entries({ peak: 0, peakRespect: 0, places: 0, crew: 0, prison: 0, jobs: 0, kills: 0 })) if (t[k] == null) t[k] = v;
@@ -39,7 +40,7 @@ function ensureV2(p) {
 
 function drawDieAt() { // normal(mean 74, sd 7), clamped 52-92; never shown
   const z = Math.sqrt(-2 * Math.log(1 - Math.random())) * Math.cos(2 * Math.PI * Math.random());
-  return clamp(tuned('dieMean', 74) + tuned('dieSd', 7) * z, 52, 92);
+  return clamp(tuned('dieMean', 74) + tuned('dieSd', 7) * z, tuned('dieMin', 52), tuned('dieMax', 92));
 }
 const smartsDraw = () => Math.round((rnd(15, 90) + rnd(15, 90)) / 2); // triangular: fewer extremes
 
@@ -94,7 +95,7 @@ registerHook('moneyTick', () => {
   const first = P.debt === 0, paid = P.money, cap = 3000 + 3 * cost; // debt stops growing at a cap
   P.debt = Math.min(owed - P.money, cap);
   P.money = 0;
-  note(paid ? `You paid ${cash(paid)} of the ${cash(owed)} you owe. The rest is waiting.` : `You owe ${cash(P.debt)} and have nothing.`, 'bad');
+  if (first || P.age - (P.seen.debtNote == null ? -9 : P.seen.debtNote) >= 3) { P.seen.debtNote = P.age; note(paid ? `You paid ${cash(paid)} of the ${cash(owed)} you owe. The rest is waiting.` : `You owe ${cash(P.debt)} and have nothing.`, 'bad'); }
   if (first || P.age - (P.seen.broke == null ? -9 : P.seen.broke) >= 6) { // a meaningful event, not a yearly loop
     P.seen.broke = P.age;
     P.pending.push({ id: 'broke', c: makeCtx(EVENTS.find(e => e.id === 'broke')) });
@@ -154,13 +155,6 @@ function punish(inst, entry) {
   if (v) { if (v.text) note(v.text, v.tone || ''); applyFx(v.fx); if (v.ex) applyEx(v.ex); }
   return v;
 }
-// Weighted number of light (L) and heavy (H) entries: full for 5 years, half for the next 5, then nothing; rounded up.
-function fileCount(inst, p = P) {
-  const c = { L: 0, H: 0 };
-  for (const e of p.dossiers[inst] || []) { const old = p.age - e.age, f = old < 5 ? 1 : old < 10 ? 0.5 : 0; if (e.weight === 1) c.L += f; else if (e.weight === 2) c.H += f; }
-  return { L: Math.ceil(c.L), H: Math.ceil(c.H) };
-}
-
 // ---------- records (00 8.1) ----------
 function recordTick() {
   const t = P.tally;
