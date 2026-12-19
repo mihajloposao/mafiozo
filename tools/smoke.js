@@ -359,6 +359,12 @@ const sel = {
     expect(natural.every(l => l.age >= 52 && l.age <= 92), `natural deaths at age 52-92 (${natural.length} natural, ${natural.filter(l => l.age < 52 || l.age > 92).length} outside${natural.some(l => l.age < 52 || l.age > 92) ? ': ages ' + natural.filter(l => l.age < 52 || l.age > 92).map(l => l.age).join(',') : ''})`);
     const to18 = lives.filter(l => l.age >= 18).length / lives.length;
     expect(to18 >= 0.8, `at least 80% of lives reach 18 (${Math.round(to18 * 100)}%)`);
+    const med = a => { const b = a.slice().sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
+    const early = lives.filter(l => l.age < 45).length / lives.length, nat = lives.filter(l => l.natural), natAge = med(nat.map(l => l.age));
+    expect(early <= 0.4, `at most 40% of lives end before 45 (${Math.round(early * 100)}%)`);
+    expect(nat.length / lives.length >= 0.5 && natAge >= 70, `natural deaths are the majority (${nat.length}) and the median is 70+ (${natAge})`);
+    expect(med(lives.map(l => l.money)) >= 1000 && med(lives.map(l => l.money)) <= 500000, `median money at death is sane (${med(lives.map(l => l.money))})`);
+    expect(med(lives.map(l => l.heat)) <= 60 && lives.every(l => l.heat >= 0 && l.heat <= 100), `heat stays 0-100, median at most 60 (${med(lives.map(l => l.heat))})`);
     if (useDebug) {
       expect(extras.negMoney === 0 && extras.debtOver === 0, `scenario age 25 x ${extras.runs} bots, 40 years: money and debt never negative and debt never above $10,000 (${extras.negMoney} negative, ${extras.debtOver} over the cap)`);
       expect(extras.broke > 0, `scenario: the broke event fires in some bots (${extras.broke} times)`);
