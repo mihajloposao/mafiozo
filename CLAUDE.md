@@ -243,4 +243,4 @@ Look: the "Noir Dossier" redesign is in the game (0.34), ported from the artifac
 safe, memory and profile screens were not reviewed by the owner yet. Only the look was ported; rules and numbers are the code's.
 Gold only for family membership and rank; manila paper only for rare moments (a note, the death certificate).
 Minigames fill the screen (showModal(html, 'mgo'), mgHead, a status strip); an outcome lands on the same event sheet (EV).
-Open question for the owner: the death certificate has no "Remarks"/verdict line (no verdict texts exist yet).
+The death certificate has a Remarks line on the MVP branch (texts in js/data-text.js, written by the agent team; the owner may revise them).
