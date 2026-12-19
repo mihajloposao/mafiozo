@@ -290,7 +290,7 @@ const sel = {
         try {
           for (let y = 0; y < 80 && P.alive; y++) {
             DEBUG.runYears(1, { skill: 0.7, choose: () => 0, moves: B.moves });
-            top = Math.max(top, P.standing || 0); if (name === 'orgBot' && y % 10 === 9 && k < 4) (res.dbg = res.dbg || []).push(JSON.stringify({ k, y, age: P.age, standing: P.standing, org: !!P.org, crew: P.org ? P.org.crew.length : -1, places: P.org ? P.org.places.length : -1, friends: knownFriends().filter(w => w.op >= 25).length, money: P.money }));
+            top = Math.max(top, P.standing || 0);
             if (P.alive && P.health < 40) P.health = 100; // the bot plays for the top, not for the grave
           }
         } catch (err) { (res.fam.bad = res.fam.bad || []).push(name + ': ' + err.message); }
@@ -428,7 +428,6 @@ const sel = {
       expect(extras.menuAt[14].activities + extras.menuAt[14].crime >= 4, `at age 14 at least 4 moves are visible (${extras.menuAt[14].activities + extras.menuAt[14].crime})`);
       const empties = Object.entries(extras.menuAt).filter(([a, v]) => +a >= 14 && (v.activities === 0 || v.crime === 0)).map(([a]) => a);
       expect(empties.length === 0, `no empty menu from 14 on${empties.length ? ' (empty at ages ' + empties.join(', ') + ')' : ''}`);
-      (extras.dbg || []).forEach(x => console.log('ORG', x));
       if (extras.bots) for (const n in extras.bots) { const h = extras.bots[n]; console.log(`${n}: best standing histogram (0..5) ${JSON.stringify(h)}`); }
       if (extras.tickMs != null) {
         expect(extras.tickMs < 20, `world tick under 20 ms (${extras.tickMs.toFixed(2)} ms)`);
