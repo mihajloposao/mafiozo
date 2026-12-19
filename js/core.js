@@ -115,7 +115,12 @@ function applyEx(ex) {
   if (ex.cool) Object.assign(P.cool, ex.cool);
   if (ex.debt) P.debt = Math.max(0, P.debt + ex.debt);
   if (ex.city) for (const [id, patch] of Object.entries(ex.city)) P.city[id] = { ...(P.city[id] || {}), ...patch };
-  if (ex.deed && typeof onDeed === 'function') onDeed(ex.deed);
+  if (ex.deed) {
+    if (['robbed', 'extorted', 'killed', 'fightwon'].includes(ex.deed.kind)) P.tally.jobs = (P.tally.jobs || 0) + (ex.deed.kind === 'fightwon' ? 0 : 1);
+    const pl = ex.deed.place && typeof PLACES !== 'undefined' ? PLACES.find(x => x.id === ex.deed.place) : null;
+    if (pl) P.tally.bestTier = Math.max(P.tally.bestTier || 0, pl.tier);
+    if (typeof onDeed === 'function') onDeed(ex.deed);
+  }
   if (ex.assets) {
     const a = P.assets;
     for (const k of ['stakes', 'rackets']) if (ex.assets[k]) { const v = ex.assets[k]; typeof v === 'string' && v[0] === '-' ? (a[k] = a[k].filter(x => x !== v.slice(1))) : a[k].push(String(v).replace(/^\+/, '')); }

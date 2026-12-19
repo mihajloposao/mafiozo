@@ -12,6 +12,7 @@ function talk(who, kind) {
   return r && typeof r === 'object' ? r : { ok: !!r, grade: r ? 'ok' : 'bad' };
 }
 function know(who) {
+  if (typeof markMet === 'function') markMet(who, 'a conversation');
   const k = P.known.people;
   if (who && who.id != null && !k.includes(who.id)) k.push(who.id);
   P.unread.profile = (P.unread.profile || 0) + 1;
