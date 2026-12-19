@@ -58,7 +58,6 @@ const DISTRICT_LINES = {
 
 const placeById = id => PLACES.find(x => x.id === id);
 const placesOfType = (...types) => PLACES.filter(x => types.includes(x.type) || types.includes(x.id) || x.tags.some(t => types.includes(t)));
-const isRichPlace = pl => !!pl && (pl.tags.includes('rich') || pl.tier >= 4);
 
 // State per life (07 section 3): P.city[id] = { owner, prot, pays, state }. Owners are people (people.js npc) when available.
 // Call once from newLife (and from migration when P.city is empty); cityOf() rolls lazily too, so callers cannot miss it.

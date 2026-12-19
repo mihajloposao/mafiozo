@@ -17,7 +17,6 @@ const NIGHT_FIGHTER_NAMES = ['a dock hand with a grudge', 'a retired middleweigh
 const NIGHT_FIGHTER_NAMES_HI = ['Black Anton', 'the Hammer of Old Quay', 'a champion nobody has beaten since spring'];
 
 // ---------- tiers (12 section 2) ----------
-const TIERS = [0, 1, 2];
 const tierFoe = (foe, tier) => {
   if (!tier || !foe.hp) return foe;
   const f = tier === 1 ? { hp: 1.25, pow: 1.1, spd: 1.1 } : { hp: 1.5, pow: 1.2, spd: 1.2 };
@@ -29,8 +28,6 @@ function tierSafe(job, tier) {
   return { ...job, digits: job.digits + d, time: Math.max(8, job.time - 2 * d), tries: tier === 2 ? 2 : undefined, tier };
 }
 const tierMemory = (job, tier) => (tier ? { ...job, time: Math.max(8, (job.time || 15) - (tier === 1 ? 3 : 5)), junk: tier === 1 ? 3 : 4, tier } : { ...job, tier });
-const tierSling = (job, tier) => ({ ...job, tier, targetScale: [1, 0.85, 0.7][tier || 0] });
-const FREE_TILE = (map, x, y) => map[y] && map[y][x] === '.';
 function tierSneak(job, tier) { // returns a copy: extra guards on free floor tiles, tighter shifts
   if (!tier) return { ...job, tier };
   const room = { ...job.room, map: [...job.room.map], guards: job.room.guards.map(g => ({ ...g })) };

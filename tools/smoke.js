@@ -255,6 +255,49 @@ const sel = {
       if (P.fam && P.fam.joined == null) res.fam.bad.push('famInit never ran');
       for (const b of P.log || []) for (const it of b.items || []) if (/undefined|NaN|\{who\}|\{boss\}|\[object/.test(it.text)) res.fam.bad.push('text leak: ' + it.text.slice(0, 80));
     }
+    // World (10): tick cost, deed expiry, offers firing over 200 lives, a refusal bot playing on to 40 (wave 3a).
+    DEBUG.newLife('World', 'Tick', 'M'); DEBUG.setState({ age: 30 });
+    { const hooks = YEAR_HOOKS.worldTick || [], t0 = performance.now(); for (let i = 0; i < 100; i++) hooks.forEach(f => f()); res.tickMs = (performance.now() - t0) / 100; }
+    DEBUG.newLife('Deed', 'Expiry', 'M'); DEBUG.setState({ age: 20 }); onDeed({ kind: 'robbed', size: 2 }); DEBUG.runYears(8, {});
+    res.deedOld = ((P.world && P.world.deeds) || []).filter(d => P.born + P.age - d.year > 6).length;
+    const fired = {}; res.offerIds = (typeof OFFERS !== 'undefined' ? OFFERS : []).map(o => o.id);
+    for (let k = 0; k < 200; k++) {
+      DEBUG.setSeed(3000 + k); DEBUG.newLife('Off', 'Er' + k, 'M'); DEBUG.runYears(45, { choose: (e) => { fired[e.id] = (fired[e.id] || 0) + 1; return 0; } });
+    }
+    res.offersMissing = res.offerIds.filter(id => !fired[id]); res.offersFired = res.offerIds.length - res.offersMissing.length;
+    let to40 = 0;
+    for (let k = 0; k < 60; k++) {
+      DEBUG.setSeed(4000 + k); DEBUG.newLife('Ref', 'Use' + k, 'M');
+      DEBUG.runYears(45, { choose: (e, c, labels) => (OFFERS.some(o => o.id === e.id) ? labels.length - 1 : 0) });
+      if (P.age >= 40) to40++;
+    }
+    res.refuseTo40 = to40 / 60;
+    // Scripted bots per direction (K-2 F1/F2): written down once. Each plays for the top; we record the best standing reached.
+    const BOTS = {
+      familyBot: { setup: () => { DEBUG.setState({ age: 18, health: 100, money: 3000, respect: 30, smarts: 70, str: 55 }); joinFamily(['Moretti', 'Volkov', 'Delacroix', 'Castellano'][Math.floor(Math.random() * 4)], 'bot'); },
+        moves: (p, avail) => avail.map(m => m.id).filter(id => ['job:ask', 'sitdown', 'tribute', 'coup', 'gym', 'treat'].includes(id)) },
+      soloBot: { setup: () => DEBUG.setState({ age: 18, health: 100, money: 2000, respect: 20, smarts: 70, str: 55 }),
+        moves: (p, avail) => avail.map(m => m.id).filter(id => ['holdup', 'breakin', 'fightnight', 'gym', 'treat', 'launder'].includes(id) || (id === 'lielow' && p.heat > 35)) },
+      orgBot: { setup: () => { DEBUG.setState({ age: 22, health: 100, money: 60000, respect: 40, smarts: 70, str: 55 }); classOf().slice(0, 7).forEach(x => { x.op = 45; markMet(x, 'class of ' + (P.born + 10)); }); },
+        moves: (p, avail) => avail.map(m => m.id).filter(id => ['meet', 'favor', 'recruit', 'found', 'claim', 'task:muscle', 'task:collect', 'extort', 'gym', 'treat'].includes(id)) },
+    };
+    res.bots = {};
+    for (const name in BOTS) {
+      const hist = [0, 0, 0, 0, 0, 0], B = BOTS[name], deaths = [];
+      for (let k = 0; k < 40; k++) {
+        DEBUG.setSeed(1200 + k); DEBUG.newLife('Bot', name + k, 'M'); B.setup();
+        let top = 0;
+        try {
+          for (let y = 0; y < 80 && P.alive; y++) {
+            DEBUG.runYears(1, { skill: 0.7, choose: () => 0, moves: B.moves });
+            top = Math.max(top, P.standing || 0);
+            if (P.alive && P.health < 40) P.health = 100; // the bot plays for the top, not for the grave
+          }
+        } catch (err) { (res.fam.bad = res.fam.bad || []).push(name + ': ' + err.message); }
+        hist[top]++;
+      }
+      res.bots[name] = hist;
+    }
     DEBUG.setSeed(null);
     return res;
   });
@@ -385,6 +428,21 @@ const sel = {
       expect(extras.menuAt[14].activities + extras.menuAt[14].crime >= 4, `at age 14 at least 4 moves are visible (${extras.menuAt[14].activities + extras.menuAt[14].crime})`);
       const empties = Object.entries(extras.menuAt).filter(([a, v]) => +a >= 14 && (v.activities === 0 || v.crime === 0)).map(([a]) => a);
       expect(empties.length === 0, `no empty menu from 14 on${empties.length ? ' (empty at ages ' + empties.join(', ') + ')' : ''}`);
+      if (extras.bots) for (const n in extras.bots) { const h = extras.bots[n]; console.log(`${n}: best standing histogram (0..5) ${JSON.stringify(h)}`); }
+      if (extras.tickMs != null) {
+        expect(extras.tickMs < 20, `world tick under 20 ms (${extras.tickMs.toFixed(2)} ms)`);
+        expect(extras.deedOld === 0, `deeds expire after 6 years (${extras.deedOld} older left)`);
+        expect(extras.offersMissing.length === 0, `every offer fires in 200 lives (${extras.offersFired}/${extras.offerIds.length}${extras.offersMissing.length ? ', missing ' + extras.offersMissing.join(', ') : ''})`);
+        expect(extras.refuseTo40 >= 0.8, `a bot refusing every offer plays on to 40 (${Math.round(extras.refuseTo40 * 100)}%)`);
+        const pr = lives.filter(l => l.prison > 0), mp = pr.length ? pr.reduce((a, l) => a + l.prison, 0) / pr.length : 0;
+        expect(mp <= 9, `mean prison years for those jailed is at most 9 (${mp.toFixed(1)}, ${pr.length} lives)`);
+      }
+      if (extras.bots) {
+        const share = (n, from) => extras.bots[n].slice(from).reduce((a, b) => a + b, 0) / 40;
+        expect(share('familyBot', 5) >= 0.3, `the family bot reaches standing 5 in 30% of lives (${Math.round(share('familyBot', 5) * 100)}%)`);
+        expect(share('soloBot', 4) >= 0.3, `the solo bot reaches rung 4 in 30% of lives (${Math.round(share('soloBot', 4) * 100)}%)`);
+        console.log(`INFO  own-org bot: ${Math.round(share('orgBot', 3) * 100)}% reach tier 3`);
+      }
       if (extras.fam) {
         const F = extras.fam;
         console.log(`family lives: ${F.lives}, fjob events ${F.fjobs}, kinds ${JSON.stringify(F.kinds)}, Soldier+ ${F.soldier}, Capo+ ${F.capo}, dropped ${F.dropped}`);
