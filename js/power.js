@@ -7,6 +7,8 @@ const CREW_WAGE = 1500;
 const crewList = () => (P.org ? P.org.crew : []);
 const crewCap = () => 4 + 3 * (P.org ? P.org.tier : 0);
 const heldPlaces = () => (P.org ? P.org.places.map(id => PLACES.find(x => x.id === id)).filter(Boolean) : []);
+// Recognized (05): the city has noticed the organization; set once at 5+ places and respect 50+, and it stays.
+const recognizedNow = p => { if (!p.flags.recognized && p.org && p.org.places.length >= 5 && p.respect >= 50) { p.flags.recognized = true; note('The families stopped pretending not to know your name. A man in a good coat left a message.', 'good'); } return !!p.flags.recognized; };
 const districtsOf = list => new Set(list.map(pl => pl.district)).size;
 const orgPower = () => clamp(Math.round(1 + 0.5 * heldPlaces().length + crewList().length / 8), 1, 10);
 
@@ -31,8 +33,8 @@ function ownTier(p) {
   let n = crew >= 2 ? 1 : 0;
   if (n >= 1 && crew >= 4 && held.length >= 2) n = 2;
   if (n >= 2 && crew >= 8 && held.length >= 5 && d >= 2) n = 3;
-  if (n >= 3 && crew >= 12 && held.length >= 9 && d >= 3 && p.flags.recognized) n = 4;
-  if (n >= 4 && held.length >= 12 && crew >= 16 && (typeof strongestFamilyPower !== 'function' || orgPower() >= strongestFamilyPower())) n = 5;
+  if (n >= 3 && crew >= 10 && held.length >= 8 && d >= 3 && recognizedNow(p)) n = 4;
+  if (n >= 4 && held.length >= 11 && crew >= 14 && (typeof strongestFamilyPower !== 'function' || orgPower() >= strongestFamilyPower())) n = 5;
   return n;
 }
 // Runs before the year opens and after a promotion. A rung is lost only after two year ends of failing it (the Ghost at once).
@@ -97,13 +99,18 @@ const friendsOf = () => (typeof knownFriends === 'function' ? knownFriends().fil
 
 // A place the crew can take: known, open, small enough, nobody's tax (a family's place is a war act).
 function claimable() {
-  const ok = pl => pl && pl.tier >= 1 && pl.tier <= 2 + (P.org ? P.org.tier : 1) && placeOpen(pl.id) && !pl.tags.includes('p2') && !cityOf(pl.id).prot && !(P.org && P.org.places.includes(pl.id));
+  const base = pl => pl && pl.tier >= 1 && pl.tier <= 2 + (P.org ? P.org.tier : 1) && placeOpen(pl.id) && !pl.tags.includes('p2') && !(P.org && P.org.places.includes(pl.id));
+  const ok = pl => base(pl) && !cityOf(pl.id).prot;
+  const sitdown = pl => base(pl) && P.org && P.org.tier >= 2 && famOf(pl) && cityOf(pl.id).prot !== 'police'; // a family's place: a sit-down or a fight, not a wall
   const known = knownPlaces().filter(ok);
   if (known.length) return known;
   for (let i = 0; i < 12 && typeof learnRumourPlace === 'function'; i++) { const pl = learnRumourPlace(); if (!pl) break; if (ok(pl)) return [pl]; } // rumours until one is free for the taking
-  return [];
+  return knownPlaces().filter(sitdown);
 }
+const famOf = pl => { const q = cityOf(pl.id).prot; return q && q !== 'player' && q !== 'police' ? q : null; };
 function takePlace(pl, how) {
+  const owed = famOf(pl);
+  if (owed && P.world && P.world.fam && P.world.fam[owed]) { P.world.fam[owed].anger = clamp(P.world.fam[owed].anger + 25); how += ` The ${typeof clan === 'function' ? clan(owed) : owed} will remember.`; }
   const tier = pl.tier || 1, deed = { kind: 'extorted', place: pl.id, size: Math.min(3, tier) };
   P.org.places.push(pl.id);
   return ok(`${pl.name} is yours now. ${how} The owner already knows how to count the envelope.`, { money: 0, respect: 2, soul: -3, heat: 3 }, '', { city: { [pl.id]: { prot: 'player', pays: true } }, deed });
@@ -111,12 +118,23 @@ function takePlace(pl, how) {
 function claimRun(score, label) {
   const list = claimable(), pl = list.length ? pick(list) : null;
   if (!pl) return meh('There is nothing left to take that nobody already owns.');
-  if (!check(score, 40 + 8 * (pl.tier || 1))) return bad(`${pl.name} would not bend. ${label} went home with a bruise and a message.`, { heat: 2, respect: -2 });
+  if (!check(score, 40 + 8 * (pl.tier || 1) + (famOf(pl) ? 15 : 0))) return bad(`${pl.name} would not bend. ${label} went home with a bruise and a message.`, { heat: 2, respect: -2 });
   return takePlace(pl, label);
 }
 const orgReq = p => !!p.org;
 const hasCrew = p => !!p.org && p.org.crew.length >= 1;
 const crewScore = () => { const l = crewList().map(id => (typeof person === 'function' ? person(id) : null)).filter(Boolean); return l.length ? l.reduce((s, w) => s + ((w.str || 40) + (w.smarts || 40)) / 2, 0) / l.length : 40 + P.respect / 5; };
+
+// A new hand through word of mouth: a living adult outside every family and crew, if the player's name carries.
+function hireHand(p, odds = 45) {
+  if (!P.org || P.org.crew.length >= crewCap()) return null;
+  const pool = typeof living === 'function' ? living(w => w.alive !== false && !w.fam && !w.crew && !['pupil', 'kid', 'teacher', 'don'].includes(w.role) && (w.age == null || w.age >= 17)) : [];
+  const who = pool.length ? pick(pool) : null;
+  if (!who || !check(0.5 * p.respect + 0.3 * p.smarts + 0.2 * p.str, odds)) return null;
+  if (typeof markMet === 'function') markMet(who, 'hired by word of mouth');
+  crewApply({ add: [who.id] });
+  return ok(`${who.first || who.name} showed up with a borrowed coat and a good reason. Hired.`, { respect: 1 }, '', {});
+}
 
 MOVES.push(
   { ...ORG, id: 'found', label: 'Found a crew', desc: 'Two people you trust and a name of your own.', ages: [20, 99], price: {}, req: p => !p.fam && !p.org && p.respect >= 20 && p.money >= 10000 && friendsOf().length >= 2,
@@ -126,10 +144,15 @@ MOVES.push(
     run: p => claimRun(0.5 * p.smarts + 0.35 * p.respect + 0.15 * p.str, 'You') },
   { ...ORG, id: 'task:collect', label: 'Send the crew to collect', desc: 'Tribute, a little early.', req: p => !!p.org && p.org.places.length >= 1,
     get count() { return 1 + Math.min(3, Math.floor(crewList().length / 4)); },
-    run: () => { const sum = heldPlaces().reduce((s, pl) => s + placePay(pl.tier || 1), 0), n = Math.max(200, Math.round(0.25 * sum)); return ok(`The crew made the rounds. ${cash(n)} before the year was out.`, { money: n }, '', { deed: { kind: 'extorted', size: 1 } }); } },
+    run: () => { const sum = heldPlaces().reduce((s, pl) => s + placePay(pl.tier || 1), 0), n = Math.max(200, Math.round(0.25 * sum)); const r = ok(`The crew made the rounds. ${cash(n)} before the year was out.`, { money: n }, '', { deed: { kind: 'extorted', size: 1 } }); const h = hireHand(P, 55); if (h) r.text += ' ' + h.text; return r; } },
   { ...ORG, id: 'task:muscle', label: 'Send the crew to take a place', desc: 'Orders, not labour.', note: 'Heat +', req: hasCrew,
     get count() { return 1 + Math.min(3, Math.floor(crewList().length / 4)); },
     run: () => claimRun(crewScore(), 'The crew') },
+  { ...ORG, id: 'task:hire', label: 'Send the crew to find new hands', desc: 'Word goes round: someone is hiring.', req: p => !!p.org && p.org.crew.length >= 1 && p.org.crew.length < crewCap(),
+    get count() { return 1 + Math.min(2, Math.floor(crewList().length / 5)); },
+    run: p => {
+      return hireHand(p) || meh('A few men came by, looked at the room, and left. Nobody wants to be first.');
+    } },
   { ...ORG, id: 'coup', label: 'Move against the Don', desc: 'There is a chair, and there is a man in it.', slot: 'big', ages: [25, 99], cool: 3, note: 'Heat +, Soul -',
     req: p => !!p.fam && p.fam.rank === 3 && p.fam.trust >= 20,
     run: () => {
