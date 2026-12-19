@@ -116,7 +116,7 @@ const memberCtx = () => {
   const m = living(x => x.fam === P.fam.name && x.role !== 'don' && x.role !== 'underboss')[0] || null;
   return m ? castCtx(m) : { first: pick(FIRST_M), last: pick(LAST), full: '', pid: null };
 };
-const fill = (s, c) => s.replace(/\{who\}/g, c.first).replace(/\{boss\}/g, c.boss || P.fam.name);
+const famFill = (s, c) => s.replace(/\{who\}/g, c.first).replace(/\{boss\}/g, c.boss || P.fam.name);
 function queueFjob() {
   const f = P.fam;
   if (!f || f.joined == null || P.age <= f.joined || f.trust < 10 || P.state === 'prison') return false;
@@ -145,7 +145,7 @@ function jobLose(kind, text, { heat = 6, cause = null } = {}) {
 
 function playGame(c) {
   const f = P.fam, t = GAME_TEXT[c.game][c.v], tier = c.tier, who = c.first;
-  const done = (grade, how) => (grade === 'bad' ? jobLose('game', how, { heat: 8, cause: null }) : jobWin('game', fill(t.win, c), { grade, deed: { kind: grade === 'great' ? 'bigscore' : 'helped', fam: f.name, size: grade === 'great' ? 2 : 1 } }));
+  const done = (grade, how) => (grade === 'bad' ? jobLose('game', how, { heat: 8, cause: null }) : jobWin('game', famFill(t.win, c), { grade, deed: { kind: grade === 'great' ? 'bigscore' : 'helped', fam: f.name, size: grade === 'great' ? 2 : 1 } }));
   if (P.big < tuned('bigSlots', 2)) P.big++;
   if (c.game === 'fight') return brawl(tierFoe({ ...FOES.thug }, tier), t.foe, st => done(gradeOf('fight', 'win', st), ''), () => jobLose('game', `${who} won and the family heard about it.`, { heat: 8, cause: `Beaten to death on a ${clan(f.name)} job` }), () => jobLose('game', 'You left before it finished. The family does not like loose ends.', { heat: 4 }));
   if (c.game === 'sneak') return { sneak: tierSneak({ room: sneakRoom(t.room), entry: 'front', label: 'Family job', end: how => (how === 'quit' ? meh('You backed off. The boss will hear.', {}, null, { trust: -3 }) : done(gradeOf('sneak', how), how === 'fled' ? 'You got out, empty-handed.' : 'They had you before you were done.')) }, tier) };
@@ -156,7 +156,7 @@ function playPeople(c, hard) {
   const t = PEOPLE_JOBS[c.v], kind = hard ? 'threaten' : 'favor';
   const r = c.pid ? persuade(c.pid, kind) : { ok: chance(clamp(P.smarts / 100 + 0.2, 0.2, 0.85)), grade: 'ok' };
   if (hard) { applyFx({ soul: -3 }); if (c.pid) shift(c.pid, -10); }
-  if (r.ok) return jobWin('people', fill(hard ? t.win : t.soft, c), { fx: hard ? { respect: 2, soul: -3 } : {} });
+  if (r.ok) return jobWin('people', famFill(hard ? t.win : t.soft, c), { fx: hard ? { respect: 2, soul: -3 } : {} });
   return jobLose('people', `${c.first} was not moved. The family will hear that.`, { heat: 0 });
 }
 function playErrand(c, peek) {
@@ -169,18 +169,18 @@ function playErrand(c, peek) {
 }
 function playStory(c, b) {
   const t = STORIES[c.v];
-  return jobWin('story', fill(b ? t.rb : t.ra, c), { fx: { respect: 1 } });
+  return jobWin('story', famFill(b ? t.rb : t.ra, c), { fx: { respect: 1 } });
 }
 
 EVENTS.push({ id: 'fjob', scene: true, kicker: 'Family business',
   title: (p, c) => `Work for the ${clan(c.fam)}`,
   when: p => !!p.fam,
-  text: (p, c) => fill(c.kind === 'game' ? GAME_TEXT[c.game][c.v].brief : c.kind === 'people' ? PEOPLE_JOBS[c.v].brief : c.kind === 'errand' ? ERRANDS[c.v].brief : STORIES[c.v].brief, c),
+  text: (p, c) => famFill(c.kind === 'game' ? GAME_TEXT[c.game][c.v].brief : c.kind === 'people' ? PEOPLE_JOBS[c.v].brief : c.kind === 'errand' ? ERRANDS[c.v].brief : STORIES[c.v].brief, c),
   hint: (p, c) => (c.kind === 'game' ? 'This one is a real job.' : ''),
   choices: [
-    { label: (p, c) => (c.kind === 'people' ? fill(PEOPLE_JOBS[c.v].talk, c) : c.kind === 'story' ? STORIES[c.v].a : c.kind === 'errand' ? 'Deliver it, sealed' : 'Do it'),
+    { label: (p, c) => (c.kind === 'people' ? famFill(PEOPLE_JOBS[c.v].talk, c) : c.kind === 'story' ? STORIES[c.v].a : c.kind === 'errand' ? 'Deliver it, sealed' : 'Do it'),
       run: (p, c) => (c.kind === 'game' ? playGame(c) : c.kind === 'people' ? playPeople(c, false) : c.kind === 'errand' ? playErrand(c, false) : playStory(c, false)) },
-    { label: (p, c) => (c.kind === 'people' ? fill(PEOPLE_JOBS[c.v].lean, c) : c.kind === 'story' ? STORIES[c.v].b : c.kind === 'errand' ? 'Take a look inside' : 'Send someone else'),
+    { label: (p, c) => (c.kind === 'people' ? famFill(PEOPLE_JOBS[c.v].lean, c) : c.kind === 'story' ? STORIES[c.v].b : c.kind === 'errand' ? 'Take a look inside' : 'Send someone else'),
       run: (p, c) => {
         if (c.kind === 'people') return playPeople(c, true);
         if (c.kind === 'story') return playStory(c, true);

@@ -42,7 +42,7 @@ const classBully = () => classOf().find(p => p.arch === 'bully' && p.alive) || c
 
 // ---------- the school's file and punishments (09 section 5): returns { line, fx } to fold into the outcome ----------
 const fileFactor = e => { const old = P.age - e.age; return old < 5 ? 1 : old < 10 ? 0.5 : 0; };
-function fileCount() {
+function schoolFileCount() {
   const list = (P.dossiers && P.dossiers.school) || [];
   const sum = w => Math.ceil(list.filter(e => e.weight === w).reduce((s, e) => s + fileFactor(e), 0));
   return { L: sum(1), H: sum(2) };
@@ -50,7 +50,7 @@ function fileCount() {
 function schoolFile(what, weight = 1) {
   if (!inSchool()) return { line: '', fx: {} };
   P.dossiers.school.push({ year: P.born + P.age, age: P.age, what, weight, inst: 'school' });
-  const { L, H } = fileCount(), S = P.school, parents = living(x => x.role === 'parent');
+  const { L, H } = schoolFileCount(), S = P.school, parents = living(x => x.role === 'parent');
   if (H >= 3 || (weight === 2 && S.hrep)) {
     S.expelled = P.born + P.age;
     parents.forEach(x => shift(x, -25));
