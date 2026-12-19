@@ -3,7 +3,7 @@
 // Guarded against files that may be missing: person()/npc() (people.js), hitCheck (world.js), families.js state (P.fam).
 
 const hookFirst = (name, fn) => (YEAR_HOOKS[name] = YEAR_HOOKS[name] || []).unshift(fn); // runs before hooks loaded later
-const CREW_WAGE = 3000;
+const CREW_WAGE = 1500;
 const crewList = () => (P.org ? P.org.crew : []);
 const crewCap = () => 4 + 3 * (P.org ? P.org.tier : 0);
 const heldPlaces = () => (P.org ? P.org.places.map(id => PLACES.find(x => x.id === id)).filter(Boolean) : []);
@@ -97,7 +97,7 @@ const friendsOf = () => (typeof knownFriends === 'function' ? knownFriends().fil
 
 // A place the crew can take: known, open, small enough, nobody's tax (a family's place is a war act).
 function claimable() {
-  const ok = pl => pl && pl.tier >= 1 && pl.tier <= 3 && placeOpen(pl.id) && !pl.tags.includes('p2') && !cityOf(pl.id).prot && !(P.org && P.org.places.includes(pl.id));
+  const ok = pl => pl && pl.tier >= 1 && pl.tier <= 2 + (P.org ? P.org.tier : 1) && placeOpen(pl.id) && !pl.tags.includes('p2') && !cityOf(pl.id).prot && !(P.org && P.org.places.includes(pl.id));
   const known = knownPlaces().filter(ok);
   return known.length ? known : [learnRumourPlace('shop', 'bar', 'extort')].filter(ok);
 }

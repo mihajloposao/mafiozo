@@ -250,9 +250,9 @@ function settle(r) {
 
 function resolve(r, title) {
   if (P) P.live = null;
-  const was = Object.fromEntries(STATS.map(([k]) => [k, P[k]])), tone = r.tone || 'meh';
+  const was = Object.fromEntries(STATS.map(([k]) => [k, P[k]]));
   const fx = settle(r);
-  if (!P.alive) tone = 'dead';
+  const tone = P.alive ? (r.tone || 'meh') : 'dead';
   save();
   const still = !modal.hidden && !!modal.querySelector('.evs'); // the choice was made on this sheet: no new drop
   render();
