@@ -99,7 +99,9 @@ const friendsOf = () => (typeof knownFriends === 'function' ? knownFriends().fil
 function claimable() {
   const ok = pl => pl && pl.tier >= 1 && pl.tier <= 2 + (P.org ? P.org.tier : 1) && placeOpen(pl.id) && !pl.tags.includes('p2') && !cityOf(pl.id).prot && !(P.org && P.org.places.includes(pl.id));
   const known = knownPlaces().filter(ok);
-  return known.length ? known : [learnRumourPlace('shop', 'bar', 'extort')].filter(ok);
+  if (known.length) return known;
+  for (let i = 0; i < 12 && typeof learnRumourPlace === 'function'; i++) { const pl = learnRumourPlace(); if (!pl) break; if (ok(pl)) return [pl]; } // rumours until one is free for the taking
+  return [];
 }
 function takePlace(pl, how) {
   const tier = pl.tier || 1, deed = { kind: 'extorted', place: pl.id, size: Math.min(3, tier) };

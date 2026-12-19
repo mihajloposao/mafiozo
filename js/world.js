@@ -48,7 +48,7 @@ function hitCheck(fam, reason, base) {
   const p = base != null ? base : (P.world.fam[fam] ? P.world.fam[fam].anger : 50) / 900;
   if (P.age < 18 || (P.cool.hit || 0) > P.age || P.pending.some(e => e.id === 'hit') || !chance(p)) return false;
   P.cool.hit = P.age + 5; // one attempt in five years at most
-  P.pending.push({ id: 'hit', c: { fam, reason, first: pick(FIRST_M), last: pick(LAST) } });
+  P.pending.push({ id: 'hit', c: { fam, reason, first: pick(FIRST_M), last: pick(LAST), gun: pick(['a knife in the Narrows', 'a bullet from a passing car', 'a rooftop rifle', 'a blow in a stairwell', 'poisoned grappa at a wedding', 'a bomb under the car']) } });
   return true;
 }
 
