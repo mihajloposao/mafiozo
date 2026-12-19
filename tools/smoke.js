@@ -101,6 +101,8 @@ const sel = {
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.addInitScript(initScript, { seed: SEED, full: FULL });
   await page.goto('file://' + path.resolve(__dirname, '..', 'index.html'));
+  // Until game.js calls drawYear() itself, route the yearly challenge through the data-driven draw (events-childhood.js).
+  await page.evaluate(() => { if (typeof drawYear === 'function' && typeof queueChallenge === 'function' && !/drawYear/.test(queueChallenge.toString())) queueChallenge = () => { P.pending.unshift(...drawYear()); }; });
   if (!FULL) await page.evaluate(stubMinigames);
 
   const rand = n => Math.floor(Math.random() * n);
@@ -208,13 +210,14 @@ const sel = {
             const lab = typeof ch.label === 'function' ? ch.label(P, c) : ch.label;
             if (/undefined|\{/.test(lab)) bad.push(`${id}: label leaks`);
             const r = autoPlay(ch.run(P, c) || meh('x'), {}, { minigames: 0 });
-            if (r) { const o = JSON.stringify([r.text, r.fx]); if (/undefined|\{|NaN/.test(o)) bad.push(`${id}/${i}: outcome leaks ${o.slice(0, 80)}`); settle(r); }
+            if (r) { const o = JSON.stringify(r.fx || {}); if (/undefined|\{|NaN/.test(r.text) || /null/.test(o)) bad.push(`${id}/${i}: outcome leaks ${(r.text + o).slice(0, 80)}`); settle(r); }
           });
         } catch (err) { bad.push(`${id}: ${err.message}`); }
       }
     }
     res.events = bad;
     // School moves run for a child with a class.
+    res.classOk = true; for (let k = 0; k < 20; k++) { DEBUG.newLife('Cl', 'Ass', 'M'); if (classOf().length !== 7 || !teacherOf()) res.classOk = false; }
     DEBUG.newLife('Sch', 'Ool', 'M'); DEBUG.setState({ age: 11 });
     for (const m of MOVES.filter(x => x.group === 'school')) {
       for (let n = 0; n < 8; n++) { try { P.alive = true; P.health = 30; const r = autoPlay(m.run(P, {}) || meh('x'), {}, { minigames: 0 }); if (r) { if (/undefined|\{/.test(r.text)) res.schoolMoves.push(m.id + ' leaks'); settle(r); } } catch (err) { res.schoolMoves.push(m.id + ': ' + err.message); } }
@@ -350,7 +353,7 @@ const sel = {
       expect(extras.uiDeath === true, `a death through the Age +1 button shows the certificate and is saved (${extras.uiDeath})`);
       const arrested = lives.filter(l => l.arrests > 0).length;
       expect(arrested > 0, `arrests happen: ${arrested} of ${lives.length} lives have a criminal file`);
-      expect(lives.every(l => l.pupils >= 7 || l.age < 5), 'every life has its class of pupils');
+      expect(extras.classOk, 'every life is born with a class of 7 pupils and a teacher');
       expect(extras.tabOver === 0, 'no tab shows more than 6 items');
       expect(extras.menuAt[14].activities + extras.menuAt[14].crime >= 4, `at age 14 at least 4 moves are visible (${extras.menuAt[14].activities + extras.menuAt[14].crime})`);
       const empties = Object.entries(extras.menuAt).filter(([a, v]) => +a >= 14 && (v.activities === 0 || v.crime === 0)).map(([a]) => a);

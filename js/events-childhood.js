@@ -192,7 +192,7 @@ function drawYear() {
   }
   if (P.age >= 6 && chance(0.4)) { // one moral story, never the same twice within 8 years
     const m = MORALS.filter(x => P.age >= x.min && P.age <= x.max && !(seen[x.id] != null && P.age - seen[x.id] < 8));
-    if (m.length) { const e = EVENTS.find(x => x.id === weighted(m).id); seen[e.id] = P.age; out.push({ id: e.id, c: makeCtx(e) }); }
+    if (m.length) { const pickM = weighted(m), e = EVENTS.find(x => x.id === pickM.id); seen[e.id] = P.age; out.push({ id: e.id, c: makeCtx(e) }); }
   }
   return out;
 }
