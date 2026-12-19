@@ -51,7 +51,6 @@ const person = id => (id && typeof id === 'object' ? id : P.people && P.people[i
 const ageOf = p => yearNow() - p.born;
 const people = (f = () => true) => Object.values(P.people || {}).filter(f);
 const living = (f = () => true) => people(p => p.alive && f(p));
-const fullName = p => (p.nick ? `${p.name}, called ${p.nick}` : p.name);
 const feel = p => (p.op <= -60 ? 'enemy' : p.op <= -25 ? 'hostile' : p.op < 25 ? 'neutral' : p.op < 60 ? 'friendly' : 'devoted');
 
 function makePerson(role, o = {}) {
@@ -177,7 +176,7 @@ function tickPeople() {
     }
     let dp = DEATH_P(age);
     if (p.role === 'doctor') dp /= 2; else if (p.role === 'don' && age > 65) dp *= 2;
-    if (age >= 5 && chance(dp)) diePerson(p, 'natural');
+    if (age >= 5 && (chance(dp) || age >= 90)) diePerson(p, 'natural'); // nobody lives past 90 (K-1)
   }
   // Rise inside families (08 section 6.3): a soldier with pow >= 45 takes a free capo chair, 20% a year; leadership refills.
   FAMILIES.forEach(f => {
@@ -191,7 +190,10 @@ function tickPeople() {
 }
 function diePerson(p, how) {
   p.alive = false; p.died = yearNow(); p.diedHow = how;
-  if (p.met || p.pow >= 40) note(`${p.name}${p.nick ? `, called ${p.nick}` : ''}, ${p.role}, dead at ${ageOf(p)}. ${how === 'natural' ? 'Seven mourners and one informant.' : 'The harbor offered no comment.'}`, 'beat');
+  if (p.met || p.role === 'don' || p.role === 'underboss') { // strangers dying mean nothing in a child's log (K-1 fix 2)
+    const tail = how === 'natural' ? pick(['Seven mourners and one informant.', 'The church was full and the first row was nervous.', 'Four wreaths, two of them unsigned.', 'A short service and a long guest list.', 'The flowers arrived before the news did.']) : pick(['The harbor offered no comment.', 'Nobody saw anything, at length.', 'The police called it unfortunate.', 'The neighborhood closed its curtains early.']);
+    note(`${p.name}${p.nick ? `, called ${p.nick}` : ''}, ${p.role}, dead at ${Math.min(90, ageOf(p))}. ${tail}`, 'beat');
+  }
   if (p.place && P.city && P.city[p.place]) { // the place passes on (07 section 4)
     const heir = makePerson(p.role, { place: p.place, last: chance(0.6) ? p.last : undefined, age: rnd(28, 50), origin: p.origin });
     P.city[p.place].owner = heir.id;

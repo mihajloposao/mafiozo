@@ -3,7 +3,6 @@
 // The draw: drawYear() returns [{ id, c }] for the year opening (ages 5-17): one challenge (a game that fits, never the same game twice
 // in a row, no story again within `cooldown` years) and sometimes one moral story. game.js puts them on P.pending (see the request in the report).
 
-const kidFx = (o, k = 1) => { const r = {}; for (const key in o) r[key] = Math.round(o[key] * k); return r; };
 const grade = (game, how, extra) => gradeOf(game, how, extra);
 const opEx = (c, n) => (c.pid ? { op: { [c.pid]: n } } : {});
 // Who is in the story: a living classmate (the bully first when asked), else any pupil, else a made-up one.
@@ -20,7 +19,6 @@ const duel = (c, k, win, lose, flee) => brawl(foeOf(c, k), c.first, win, lose, f
 const clean = f => f.taken < f.youMax / 3;
 const smartsCheck = (p, d = 20) => chance(clamp((p.smarts - d) / 60, 0.05, 0.95));
 
-const STORY = []; // meta rows, merged into CHALLENGES below
 // A challenge story is an ordinary event plus meta (game, ages, weight, cooldown).
 function story(meta, ev) {
   EVENTS.push({ scene: true, weight: meta.weight || 5, cooldown: meta.cooldown || 8, ...ev, when: p => p.age >= meta.min && p.age <= meta.max });

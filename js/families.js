@@ -47,7 +47,7 @@ registerHook('worldTick', () => {
 });
 function dropFamily(text) {
   const name = P.fam.name;
-  P.fam = null; P.flags.fallen = true; P.dir = 'solo'; P.standing = 0;
+  P.fam = null; P.flags.dropped = true; P.dir = 'solo'; P.standing = 0;
   if (typeof computeStanding === 'function') computeStanding();
   applyFx({ respect: -5 });
   note(`${text} The ${clan(name)} are done with you.`, 'bad');
@@ -199,7 +199,7 @@ EVENTS.push({ id: 'fjob', scene: true, kicker: 'Family business',
 registerHook('openYear', () => { famInit(); if (!P.fam) return; if (!queuePromotion()) queueFjob(); });
 
 // ---------- ranks and promotions (3.4) ----------
-const PROMO = [null, { jobs: 3, trust: 50, respect: 20, age: 18 }, { jobs: 6, trust: 65, respect: 40, age: 21 }, { jobs: 6, trust: 80, respect: 60, age: 28 }];
+const PROMO = [null, { jobs: 2, trust: 45, respect: 20, age: 18 }, { jobs: 6, trust: 65, respect: 40, age: 21 }, { jobs: 6, trust: 80, respect: 60, age: 28 }];
 function promoReady(to) {
   const f = P.fam, r = PROMO[to];
   if (!r || f.rank !== to - 1 || f.rankJobs < r.jobs || f.trust < r.trust || P.respect < r.respect || P.age < r.age) return false;

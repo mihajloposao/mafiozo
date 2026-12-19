@@ -10,7 +10,13 @@ const SCHOOL_TEXT = {
   locker: ['Three coins and half a sandwich. Crime pays, by the pound.', 'Locker 14 held a gold watch and a wrapped sandwich. You took only the sandwich.'],
   caught: ['{t} found the coins in your sock. {t} was not angry. {t} was disappointed, which lasts longer.'],
 };
-const GRADES = { A: 'Straight A\'s. The teacher suspects you are cheating, and is right once.', B: 'A solid B. Your mother framed it and then hid the frame.', C: 'A C. Nobody threw a party, nobody called home.', D: 'A D, with a note that said "potential" in very small letters.', F: 'Your report card was mostly a draft of an apology.' };
+const GRADE_LINES = {
+  A: ['Straight A\'s. The teacher suspects you are cheating, and is right once.', 'All A\'s. Your mother cried, then asked who copied whom.', 'Top of the class. The class has noticed and is deciding how to feel.', 'An A in everything. The principal shook your hand and checked his watch.'],
+  B: ['A solid B. Your mother framed it and then hid the frame.', 'Mostly B\'s. Nobody is worried and nobody is proud.', 'A respectable B. The kind of mark that never gets you noticed.', 'B\'s and one remark about talking in class.'],
+  C: ['A C. Nobody threw a party, nobody called home.', 'Mostly C\'s. "Could try harder," said the note. You could.', 'C\'s and a long look from the teacher.', 'Average. The card says so twice.'],
+  D: ['A D, with a note that said "potential" in very small letters.', 'D\'s. Your mother signed it without reading and read it afterwards.', 'Barely a D. The teacher sighed in your direction.', 'D\'s, and a suggestion to find a hobby.'],
+  F: ['Your report card was mostly a draft of an apology.', 'F\'s. The teacher wrote "see me" and underlined it twice.', 'A card that could not be shown to anyone.', 'F\'s. The dog could not eat it, because there is no dog.'],
+};
 const VERDICTS_SCHOOL = {
   warning: 'The principal wrote it down and underlined it once.',
   reprimand: 'A letter went home. Your mother read it twice, then read it to the neighbors.',
@@ -144,8 +150,10 @@ const gradeOfSmarts = (s, study) => { const g = ['F', 'D', 'C', 'B', 'A'], i = s
 registerHook('worldTick', () => {
   if (!P.school || !P.school.class) return;
   if (P.age >= 6 && P.age <= 15 && !P.school.expelled) {
-    const g = gradeOfSmarts(P.smarts, P.school.lastStudy === P.age - 1), pocket = rnd(3, 8);
-    note(`Report card: ${GRADES[g]} Pocket money: $${pocket}.`, 'beat');
+    const g = gradeOfSmarts(P.smarts, P.school.lastStudy === P.age - 1), pocket = rnd(10, 20);
+    // The card is a beat only when the grade changes or every third year; the pocket money always comes (K-1 fix 1).
+    const last = P.school.lastGrade; P.school.lastGrade = g;
+    if (g !== last || P.age % 3 === 0) note(`Report card: ${pick(GRADE_LINES[g])} Pocket money: $${pocket}.`, 'beat');
     applyFx({ money: pocket });
   }
   if (P.age === 18) assignRoles(18);
