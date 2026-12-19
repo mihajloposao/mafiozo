@@ -154,7 +154,7 @@ EVENTS.push(
   { id: 'notice-score', title: 'A Quiet Conversation', scene: true, offer: true, when: () => true,
     text: (p, c) => `A man from the ${famName(c.fam)} is sitting in your corner of the diner, which is not an accident. "Word is you cleaned out ${placeNm(c.place)}. Come work for people who say thank you."`,
     choices: [
-      { label: 'Join as an Associate', run: (p, c) => { if (p.fam) return meh('You already answer to somebody.'); P.fam = { name: c.fam, rank: 0, trust: 20, joined: p.age, jobs: 0, rankJobs: 0 }; computeStanding(); return { ...ok(`You shook his hand. You are now an Associate of the ${c.fam} family.`, { respect: 5 }), tone: 'promoted' }; } },
+      { label: 'Join as an Associate', run: (p, c) => { if (p.fam) return meh('You already answer to somebody.'); P.flags.offerJoin = true; const r = joinFamily(c.fam, 'You shook his hand.'); computeStanding(); return { ...r, tone: 'promoted' }; } },
       { label: 'Ask for money instead', run: (p, c) => { P.world.fam[c.fam].eye = clamp(P.world.fam[c.fam].eye + 8); return meh('"Five hundred, then. Do not spend it all in one bar."', { money: 500 }); } },
       { label: 'Decline', run: (p, c) => { P.world.fam[c.fam].eye = Math.max(0, P.world.fam[c.fam].eye - 3); return meh('He finished his coffee and left a tip. A real one.'); } },
     ] },

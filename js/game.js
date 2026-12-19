@@ -56,7 +56,7 @@ function newLife(first, last, gender) {
   [...new Set([pick(KID_MEMORIES), pick(KID_MEMORIES)])].forEach(t => note(t)); // a couple of early memories
   P.age = 5; // life starts in earnest at five, with the first challenge
   newYear();
-  queueChallenge();
+  queueYear();
   if (HEADLESS) return;
   save();
   render();
@@ -123,7 +123,7 @@ function load() {
 // ---------- families ----------
 
 function joinFamily(name, text, fx = {}) {
-  P.fam = { name, rank: 0 };
+  P.fam = { name, rank: 0 }; // famInit (families.js) fills the rest at the next hook; set P.flags.offerJoin first when joining by an offer (trust 20)
   return ok(`${text} You are now an Associate of the ${name} family.`, { respect: 5, ...fx });
 }
 
@@ -136,6 +136,7 @@ function seekFamily(name) {
   const tests = FAMILY_TESTS.filter(k => eventOk(EVENTS.find(x => x.id === k)));
   if (!tests.length) return render();
   const kind = pick(tests), e = EVENTS.find(x => x.id === kind);
+  P.seekTry = { fam: name, age: P.age };
   P.pending.unshift({ id: e.id, c: makeCtx(e, { fam: name }) });
   save();
   nextEvent();
@@ -163,7 +164,9 @@ registerHook('pendingGuard', () => {
   if (P.pending.length) { if (!HEADLESS) nextEvent(); return false; }
 });
 registerHook('ageStep', () => { P.age++; newYear(); });
-registerHook('openYear', () => queueChallenge());
+registerHook('openYear', () => queueYear());
+// The year's opening challenge: events-childhood.js draws it (ages 5-17); the old random pick stays as a fallback.
+function queueYear() { if (typeof drawYear === 'function') P.pending.unshift(...drawYear()); else queueChallenge(); }
 registerHook('saveAndRender', () => {
   if (HEADLESS) return;
   save();
@@ -210,7 +213,7 @@ function nextEvent() {
 // can show the family's seal.
 let EV = null;
 const COLLECT_NIGHT = ['debtor', 'sweep', 'handover'];
-const evOf = (e, c) => ({ title: titleOf(e, c), kicker: `Age ${P.age} · Event`,
+const evOf = (e, c) => ({ title: titleOf(e, c), kicker: e.kicker ? `Age ${P.age} · ${e.kicker}` : `Age ${P.age} · Event`,
   fam: FAMILY_TESTS.includes(e.id) ? c.fam : COLLECT_NIGHT.includes(e.id) ? P.collect?.fam : null });
 
 function showEvent(e, c) {
@@ -239,6 +242,8 @@ function settle(r) {
   if (extra.length) fx = [fx, ...extra].filter(Boolean).join(' · ');
   note(r.text, r.tone || 'meh', fx);
   applyEx(r.ex);
+  if (P.seekTry && P.seekTry.age === P.age && !P.fam && !P.pending.length && !P.collect) { P.cool['seek:' + P.seekTry.fam] = P.age + 3; P.seekTry = null; } // a failed test: that family waits 3 years
+  else if (P.fam) P.seekTry = null;
   if (P.health <= 0 && P.alive) die(r.cause || 'Your injuries were too much');
   return fx;
 }
@@ -1526,8 +1531,9 @@ function startMove(id, placeId, personId) {
   const m = MOVES.find(x => x.id === id);
   if (!m || !moveShown(m) || !moveStatus(m).ok) return null;
   const c = makeCtx({ ctx: m.ctx });
-  if (m.pick && personId == null && !HEADLESS) { // a move that acts on a known person asks which one
-    const who = m.pick();
+  const cands = m.pick ? m.pick : m.person && typeof living === 'function' ? () => living(x => x.role === m.person) : null;
+  if (cands && personId == null && !HEADLESS) { // a move that acts on a person asks which one
+    const who = cands();
     if (who.length > 1) { UI.pick = id; UI.picker = 'person'; return openSheet('person'), null; }
     if (who.length === 1) c.person = who[0];
   }
@@ -1586,7 +1592,7 @@ function menuSheet(menu, title) {
 const SHEETS = {
   activities() { return menuSheet('activities', 'Activities'); },
   person() {
-    const m = MOVES.find(x => x.id === UI.pick), who = (m && m.pick && m.pick()) || [];
+    const m = MOVES.find(x => x.id === UI.pick), who = (m && (m.pick ? m.pick() : m.person && typeof living === 'function' ? living(x => x.role === m.person) : [])) || [];
     return ['Who?', list(who.slice(0, 6).map(w => `<button class="item" data-pp="${esc(m.id)}|${esc(w.id)}"><span class="nm">${esc(w.name)}</span><span class="ds">${esc([w.role, typeof feel === 'function' ? feel(w) : ''].filter(Boolean).join(' · '))}</span></button>`))];
   },
   hall() {
@@ -1600,7 +1606,7 @@ const SHEETS = {
   },
   families() {
     return ['Families', `<p class="hint">One try a year, and every family tests you differently each time. Here is what the street says:</p>` + list(FAMILIES.map(name =>
-      `<button class="item" data-seek="${name}"><span class="nm">The ${name} family</span><span class="ds">${esc(FAMILY_INFO[name].rumor)}</span></button>`))];
+      `<button class="item" data-seek="${name}"${(P.cool['seek:' + name] || 0) > P.age ? ' disabled' : ''}><span class="nm">The ${name} family</span><span class="ds">${esc(FAMILY_INFO[name].rumor)}</span></button>`))];
   },
   crime() {
     if (P.age < 14) return ['Crime', msg('Too young for this life. For now.')];
@@ -1639,7 +1645,7 @@ function goalLines() {
   if (P.state === 'prison') g.push(`Inside for ${plural(P.prison.left, 'more year')}.`);
   else {
     if (P.age >= 16 && !P.fam && !P.org) g.push('The families are listening for new names.');
-    if (P.fam && P.fam.rank < 4) g.push(`The ${clan(P.fam.name)} are watching who earns the next rank.`);
+    if (P.fam && P.fam.rank < 4) g.push(`The ${clan(P.fam.name)} are watching who earns the next rank. ${P.fam.trust >= 70 ? 'You are trusted.' : P.fam.trust >= 40 ? 'Your word counts.' : 'Doubtful, for now.'}`);
     if (P.org) g.push(`${P.org.name}: ${plural(P.org.crew.length, 'person')}, ${plural(P.org.places.length, 'place')}. Take another street.`);
     if (P.heat >= 50) g.push('The law is close. Lie low.');
     if (P.fall) g.push('Something in the building has changed. It is not too late.');
@@ -1736,7 +1742,11 @@ function recapLine() {
 }
 const finalTitleNow = () => (P.fam ? FAM_RANKS[P.fam.rank] : stageOf(P));
 function nudge() {
-  if (P.pending.length) return { text: 'Something is waiting for you.', go: 'age' };
+  if (P.pending.length) {
+    const ids = P.pending.map(e => e.id), has = k => ids.includes(k);
+    const text = has('promote') ? 'A seat at the table is open.' : has('fjob') ? `The ${P.fam ? clan(P.fam.name) : 'family'} have work for you.` : ids.some(i => /^(notice|crossroads|protection|visit|old-|hit-)/.test(i)) ? 'An offer is on the table.' : has('arrest') ? 'The police are at the door.' : 'Something is waiting for you.';
+    return { text, go: 'age' };
+  }
   if (P.nudge) return { text: P.nudge, go: 'crime' };
   if (P.state === 'prison') return { text: `Inside, ${plural(P.prison.left, 'year')} to go. Keep your head down, or do not.`, go: 'activities' };
   if (P.age <= 12) return { text: 'Nothing urgent. Childhood is patient, too.', go: null };

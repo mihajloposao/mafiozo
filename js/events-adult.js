@@ -28,7 +28,7 @@ EVENTS.push(
     { label: 'Tell the police', run: () => meh('A detective wrote your name down with both hands. You are not sure which of you was pleased.', { soul: 3, heat: -2 }, '', { flag: { ratted: true } }) },
   ]),
   A('the-recruiter', 'An Opening', 7, p => !p.fam && !p.org && p.respect >= 10 && p.age >= 18 && p.age < 40, 'A friendly man at the diner mentions an opening, a car, and a favor. He pays for your coffee.', [
-    { label: 'Hear him out', run: p => { const f = homeFam(); P.fam = { name: f, rank: 0, trust: 20, joined: p.age, jobs: 0, rankJobs: 0 }; computeStanding(); return { ...ok(`The favor was small. The handshake was not. You are now an Associate of the ${f} family.`, { respect: 4 }), tone: 'promoted' }; } },
+    { label: 'Hear him out', run: p => { P.flags.offerJoin = true; const r = joinFamily(homeFam(), 'The favor was small. The handshake was not.', { respect: -1 }); computeStanding(); return { ...r, tone: 'promoted' }; } },
     { label: 'Take the coffee only', run: () => meh('You drank the coffee. He left a card on the table. You left it there.') },
   ]),
   A('boss-birthday', 'A Present', 7, p => !!p.fam && p.age >= 18, "The boss's wife has a birthday. The crew is putting in for a present, and yours has to be bigger.", [
