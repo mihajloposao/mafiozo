@@ -54,7 +54,8 @@ function schoolFile(what, weight = 1) {
   if (H >= 3 || (weight === 2 && S.hrep)) {
     S.expelled = P.born + P.age;
     parents.forEach(x => shift(x, -25));
-    return { line: ' ' + VERDICTS_SCHOOL.expulsion.replace('{name}', (placeById(schoolOf().id) && person((P.city[schoolOf().id] || {}).owner) || { last: 'Pryce' }).last), fx: { respect: 5, soul: -3 } };
+    const principal = person((P.city[schoolOf().id] || {}).owner);
+    return { line: ' ' + VERDICTS_SCHOOL.expulsion.replace('{name}', principal ? principal.last : 'Pryce'), fx: { respect: 5, soul: -3 } };
   }
   if (weight === 2 || L >= 3) {
     S.reprimands++; if (weight === 2) S.hrep = true;
