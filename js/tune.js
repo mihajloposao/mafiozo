@@ -3,7 +3,7 @@
 // Every price, payout and rate in the system files comes from here (06 section 1-3); change numbers here only.
 
 const TUNE = {
-  bigSlots: 2, trainCap: 70, dieMean: 74, dieSd: 7, dieMin: 52, dieMax: 92,
+  bigSlots: 2, trainCap: 70, dieMean: 78, dieSd: 7, dieMin: 52, dieMax: 92,
   livingFrom: 22, livingBase: 500, livingPerStanding: 700, // per year (06 section 1); core.js reads these two keys through tuned()
   wage: [4000, 9000, 24000, 60000], // family wage by rank, times FAMILIES_DATA.wageMul
   placePayUnit: 1500, racketUnit: 500, stakeCost: 2500, stakeReturn: 350, crewWage: 3000, retainer: 3000,
