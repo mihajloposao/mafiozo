@@ -7,8 +7,8 @@ const pairKey = (a, b) => [a, b].sort().join('-');
 const homeFam = () => { const h = typeof DISTRICT_HOME !== 'undefined' ? DISTRICT_HOME[P.district] : null; return h ? h[0] : FAMS()[0]; };
 const don = f => (typeof living === 'function' ? living(x => x.fam === f && x.role === 'don')[0] : null);
 
-function ensureWorld() {
-  const w = P.world;
+function ensureWorld(p = P) {
+  const w = p.world;
   if (w.fam) return w;
   w.fam = {}; w.tension = {}; w.econ = 'normal'; w.climate = 'calm'; w.climateLeft = rnd(2, 4); w.deeds = []; w.offers = {}; w.news = []; w.cross = { taken: [], last: -9 };
   for (const f of FAMS()) w.fam[f] = { power: 3, boss: null, mood: 'calm', anger: 0, eye: 0, war: null };
@@ -45,8 +45,9 @@ const onDeed = recordDeed; // core.js applyEx calls this
 // reason: 'anger' | 'rat' | 'drop' | 'coup' | 'defect'; base overrides the chance. Queues the `hit` event; returns true if it did.
 function hitCheck(fam, reason, base) {
   ensureWorld();
-  const p = base != null ? base : (P.world.fam[fam] ? P.world.fam[fam].anger : 50) / 400;
-  if (P.age < 16 || !chance(p)) return false;
+  const p = base != null ? base : (P.world.fam[fam] ? P.world.fam[fam].anger : 50) / 900;
+  if (P.age < 18 || (P.cool.hit || 0) > P.age || P.pending.some(e => e.id === 'hit') || !chance(p)) return false;
+  P.cool.hit = P.age + 5; // one attempt in five years at most
   P.pending.push({ id: 'hit', c: { fam, reason, first: pick(FIRST_M), last: pick(LAST) } });
   return true;
 }
@@ -99,7 +100,8 @@ registerHook('worldTick', () => {
     }
   }
   if (!line && w.news.length && w.news[0].age === P.age) line = w.news.slice(0, 2).sort((a, b) => b.weight - a.weight)[0].text;
-  if (line) { note(line, 'beat'); P.seen.worldBeat = P.age; }
+  const seen = P.seen.beatMem || (P.seen.beatMem = {});
+  if (line && !(seen[line] != null && P.age - seen[line] < 6)) { seen[line] = P.age; note(line, 'beat'); P.seen.worldBeat = P.age; }
   pickOffer();
 });
 
@@ -116,10 +118,10 @@ offer('protection-call', { when: () => {
   const pl = PLACES.find(x => x.type === 'shop' && x.tier <= 2 && cityOf(x.id).state === 'open' && !cityOf(x.id).prot && knowsPlace(x.id));
   return pl ? { place: pl.id, fam: homeFam() } : null;
 } });
-offer('visit-from-protector', { cooldown: 3, when: () => { const d = recent('robbed', 1); return d && d.paying && !d.met ? (d.met = true, { fam: d.fam, place: d.place, tier: d.tier || 1 }) : null; } });
+offer('visit-from-protector', { cooldown: 5, when: () => { const d = recent('robbed', 1); return d && d.paying && (d.size || 1) >= 2 && !d.met ? (d.met = true, { fam: d.fam, place: d.place, tier: d.tier || 1 }) : null; } });
 offer('old-friend', { cooldown: 5, when: () => { const x = askers()[0]; return x && P.age >= 20 ? { pid: x.id } : null; } });
 offer('old-grudge', { cooldown: 6, when: () => { const x = typeof living === 'function' ? living(x => x.met && x.op <= -60 && x.pow >= 35 && !x.asked)[0] : null; return x ? { pid: x.id } : null; } });
-offer('hit-warning', { when: () => { const f = FAMS().find(k => P.world.fam[k].anger >= 60); return f ? { fam: f } : null; } });
+offer('hit-warning', { cooldown: 6, when: () => { const f = FAMS().find(k => P.world.fam[k].anger >= 60); return f ? { fam: f } : null; } });
 for (const [i, line] of ['The bakery on Crown Hill is hiring quiet men.', 'A fence on the Strip pays cash and forgets faces.', 'Nobody owns the Narrows yet. Two kids you know are asking who should.'].entries()) {
   offer(`crossroads-${i + 1}`, { cooldown: 99, when: () => (P.age >= 17 && P.age <= 19 && P.dir === 'none' && !P.fam && P.world.cross.last < P.age && !P.world.cross.taken.includes(i + 1) ? { door: i + 1, line } : null) });
 }
@@ -142,7 +144,6 @@ function pickOffer() {
 const famName = f => (typeof clan === 'function' ? clan(f) : f);
 const placeNm = id => (typeof placeById === 'function' && placeById(id) ? placeById(id).name : 'the corner shop');
 const askPerson = c => (typeof person === 'function' ? person(c.pid) : null);
-const nudgeTo = (text, learn) => { P.nudge = text; if (learn && typeof learnRumourPlace === 'function') learn(); };
 EVENTS.push(
   { id: 'notice-ring', title: 'Come Friday', scene: true, offer: true, when: () => true,
     text: 'The Volkov lieutenant from the Iron Bear watched you in that fight. "You hit like a man with a debt. Come Friday."',
@@ -194,10 +195,11 @@ EVENTS.push(
       { label: 'Be ready', run: () => meh('You started carrying something heavy. It did not make the nights easier.', { soul: -2 }) },
     ] },
   { id: 'hit', title: 'The Wrong Street', scene: true, when: () => true,
+    ctx: p => ({ gun: pick(['a knife in the Narrows', 'a bullet from a passing car', 'a rooftop rifle', 'a blow in a stairwell', 'poisoned grappa at a wedding', 'a bomb under the car']) }),
     text: (p, c) => `Two men step out of a car on a quiet street. One of them knows your name. ${c.reason === 'rat' ? 'The word "rat" comes up.' : 'It is business, and not yours.'}`,
     choices: [
-      { label: 'Fight', run: (p, c) => brawl('thug', 'the gunman', () => ok('You came out of it breathing. They will send better ones, but not this month.', { respect: 6 }), () => ({ ...bad('Two against one was not a fight. It was a lesson.', { health: -rnd(15, 40), respect: -4 }, 'Shot by a hired gun'), ex: { scar: 5 } }), () => bad('You ran, and one of them was faster.', { health: -rnd(8, 25) }, 'Shot in the back by a hired gun')) },
-      { label: 'Run', run: p => (check((p.str + p.smarts) / 2, 60) ? meh('Three alleys, a fence and a laundry line. They did not follow.', { respect: -2 }) : { ...bad('The alley was a dead end. The rest was loud.', { health: -rnd(10, 30) }, 'Shot in an alley by a hired gun'), ex: { scar: 5 } }) },
+      { label: 'Fight', run: (p, c) => brawl('thug', 'the gunman', () => ok('You came out of it breathing. They will send better ones, but not this month.', { respect: 6 }), () => ({ ...bad('Two against one was not a fight. It was a lesson.', { health: -rnd(15, 40), respect: -4 }, `Killed by ${famName(c.fam)} hired hands: ${c.gun}`), ex: { scar: 5 } }), () => bad('You ran, and one of them was faster.', { health: -rnd(8, 25) }, `Cut down running from the ${famName(c.fam)}: ${c.gun}`)) },
+      { label: 'Run', run: (p, c) => (check((p.str + p.smarts) / 2 + 10, 55) ? meh('Three alleys, a fence and a laundry line. They did not follow.', { respect: -2 }) : { ...bad('The alley was a dead end. The rest was loud.', { health: -rnd(10, 30) }, `Cornered in an alley by the ${famName(c.fam)}: ${c.gun}`), ex: { scar: 5 } }) },
     ] },
   ...[1, 2, 3].map(i => ({ id: `crossroads-${i}`, title: ['A Quiet Job', 'A Man on the Strip', 'Two Kids on the Corner'][i - 1], scene: true, offer: true, when: () => true,
     text: (p, c) => c.line, hint: 'Nothing is locked by choosing.',
