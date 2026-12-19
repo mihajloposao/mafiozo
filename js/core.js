@@ -91,7 +91,7 @@ registerHook('moneyTick', () => {
   cost = Math.max(0, cost);
   const owed = cost + (P.assets.lawyer ? 3000 : 0) + P.debt; // the lawyer's retainer
   if (!owed) return;
-  if (P.money >= owed) { P.money -= owed; P.debt = 0; if (cost) note(`Rent, food and the usual: ${cash(owed)}.`, ''); return; }
+  if (P.money >= owed) { P.money -= owed; P.debt = 0; if (cost) (P.ym = P.ym || {}).rent = owed; return; }
   const first = P.debt === 0, paid = P.money, cap = 3000 + 3 * cost; // debt stops growing at a cap
   P.debt = Math.min(owed - P.money, cap);
   P.money = 0;

@@ -64,7 +64,7 @@ hookFirst('moneyTick', () => {
   if (!income && !wages) return;
   const paid = Math.min(wages, P.money + income);
   P.money += income - paid;
-  note(`${income ? `Your places and rackets paid ${cash(income)}.` : ''}${wages ? ` Wages: ${cash(paid)} of ${cash(wages)}.` : ''}`.trim(), '');
+  P.ym = Object.assign(P.ym || {}, { income, wages: paid, owed: wages });
   if (paid < wages) crewList().forEach(id => { const w = typeof person === 'function' ? person(id) : null; if (w && w.crew) w.crew.loyalty = clamp(w.crew.loyalty - 15); });
   const racks = P.assets.rackets.length + Math.max(0, heldPlaces().length - 3) * 0.5;
   if (racks && P.age > 12) P.heat = clamp(P.heat + Math.round(racks));
@@ -242,3 +242,14 @@ function react(kind, [stat, soul], cost, cool = 0) {
   if (check(P[stat], 50)) { P.fall = null; return ok('It worked. For now. The feeling in the building eased.', { respect: 1 }); }
   return bad('You did the right things in the wrong order. The feeling stayed.', { respect: -1 });
 }
+
+// One short money line a year (income, wages, rent folded together) so the log keeps room for stories. Runs last in moneyTick.
+registerHook('moneyTick', () => {
+  const m = P.ym; P.ym = null;
+  if (!m) return;
+  const out = (m.wages || 0) + (m.rent || 0), inc = m.income || 0, parts = [];
+  if (inc) parts.push(`${cash(inc)} came in`);
+  if (out) parts.push(`${cash(out)} went on ${m.wages && m.rent ? 'rent and wages' : m.wages ? 'wages' : 'rent and food'}`);
+  if (m.owed && m.wages < m.owed) parts.push('the crew was shorted');
+  if (parts.length) note(`The year in money: ${parts.join(', ')}.`, '');
+});

@@ -45,9 +45,9 @@ const onDeed = recordDeed; // core.js applyEx calls this
 // reason: 'anger' | 'rat' | 'drop' | 'coup' | 'defect'; base overrides the chance. Queues the `hit` event; returns true if it did.
 function hitCheck(fam, reason, base) {
   ensureWorld();
-  const p = base != null ? base : (P.world.fam[fam] ? P.world.fam[fam].anger : 50) / 900;
+  const p = base != null ? base : (P.world.fam[fam] ? P.world.fam[fam].anger : 50) / 450;
   if (P.age < 18 || (P.cool.hit || 0) > P.age || P.pending.some(e => e.id === 'hit') || !chance(p)) return false;
-  P.cool.hit = P.age + 5; // one attempt in five years at most
+  P.cool.hit = P.age + 4; // one attempt in five years at most
   P.pending.push({ id: 'hit', c: { fam, reason, first: pick(FIRST_M), last: pick(LAST), gun: pick(['a knife in the Narrows', 'a bullet from a passing car', 'a rooftop rifle', 'a blow in a stairwell', 'poisoned grappa at a wedding', 'a bomb under the car']) } });
   return true;
 }
@@ -82,6 +82,7 @@ registerHook('worldTick', () => {
   }
   for (const k in w.tension) w.tension[k] = Math.max(0, w.tension[k] - 1);
   for (const f of fs) { w.fam[f].power = famPower(f); if (w.fam[f].anger >= 60) hitCheck(f, 'anger'); }
+  if (standingNow(P) >= 3 && P.heat >= 50) hitCheck(pick(fs), 'heat', 0.08); // a name this loud sells the contract to someone
   // climate
   if (--w.climateLeft <= 0) {
     const r = Math.random(), crack = P.world.deeds.some(d => d.size >= 3) || P.tally.prison > 0;

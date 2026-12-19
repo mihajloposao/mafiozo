@@ -494,3 +494,9 @@ label, legend { font: 400 12px/1 var(--f-type); letter-spacing: .16em; text-tran
 
 .field input { min-height: 44px; }
 .gender label { min-height: 44px; display: flex; align-items: center; }
+
+.stamp.dead.lg { white-space: nowrap; max-width: 100%; font-size: 12px; letter-spacing: .1em; }
+.out-row { min-width: 0; }
+.cert-wrap, .cert-wrap * { min-width: 0; box-sizing: border-box; }
+.cert-wrap .cf-row, .cert-wrap .cf { max-width: 100%; flex-wrap: wrap; overflow-wrap: anywhere; }
+.cert-wrap input[type=checkbox], .check input { width: 24px; height: 24px; }
