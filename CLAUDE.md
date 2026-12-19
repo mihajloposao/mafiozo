@@ -66,7 +66,7 @@ no exploratory reads beyond what a change needs, no subagents, and reply in shor
 1. `node tools/smoke.js` must print "no page errors", and `node tools/smoke.js --report` must show no FAIL.
 2. Bump `CACHE` in `sw.js`.
 3. Republish the artifact: Artifact publish with `url` https://claude.ai/artifact/Fczgbf79W4LJCkRvMvyemV,
-   `file_path` tools/artifact.html, `files` {"css/style.css","js/data.js","js/game.js"} mapped to themselves.
+   `file_path` tools/artifact.html, `files`: css/style.css and every js file that index.html loads, each mapped to itself.
 4. Commit and push. GitHub Pages (when enabled) serves https://mihajloposao.github.io/mafiozo/
 
 ## Vision (owner's decisions, planned top-down; details of each concept are still to be designed together)
