@@ -116,7 +116,7 @@ offer('protection-call', { when: () => {
   const pl = PLACES.find(x => x.type === 'shop' && x.tier <= 2 && cityOf(x.id).state === 'open' && !cityOf(x.id).prot && knowsPlace(x.id));
   return pl ? { place: pl.id, fam: homeFam() } : null;
 } });
-offer('visit-from-protector', { cooldown: 2, when: () => { const d = recent('robbed', 1); return d && d.paying && !d.met ? (d.met = true, { fam: d.fam, place: d.place, tier: d.tier || 1 }) : null; } });
+offer('visit-from-protector', { cooldown: 3, when: () => { const d = recent('robbed', 1); return d && d.paying && !d.met ? (d.met = true, { fam: d.fam, place: d.place, tier: d.tier || 1 }) : null; } });
 offer('old-friend', { cooldown: 5, when: () => { const x = askers()[0]; return x && P.age >= 20 ? { pid: x.id } : null; } });
 offer('old-grudge', { cooldown: 6, when: () => { const x = typeof living === 'function' ? living(x => x.met && x.op <= -60 && x.pow >= 35 && !x.asked)[0] : null; return x ? { pid: x.id } : null; } });
 offer('hit-warning', { when: () => { const f = FAMS().find(k => P.world.fam[k].anger >= 60); return f ? { fam: f } : null; } });
