@@ -1737,6 +1737,7 @@ function recapLine() {
 const finalTitleNow = () => (P.fam ? FAM_RANKS[P.fam.rank] : stageOf(P));
 function nudge() {
   if (P.pending.length) return { text: 'Something is waiting for you.', go: 'age' };
+  if (P.nudge) return { text: P.nudge, go: 'crime' };
   if (P.state === 'prison') return { text: `Inside, ${plural(P.prison.left, 'year')} to go. Keep your head down, or do not.`, go: 'activities' };
   if (P.age <= 12) return { text: 'Nothing urgent. Childhood is patient, too.', go: null };
   if (P.heat >= 50) return { text: 'The law is close. A quiet year would help.', go: 'activities' };

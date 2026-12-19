@@ -6,7 +6,7 @@
 const LAW_STEPS = [[75, 'Wanted'], [50, 'Hunted'], [25, 'Watched'], [0, 'Quiet']];
 function lawLabel(p = P) {
   if (p.state === 'prison') return 'Inside';
-  const shift = (p.world && p.world.climate) || 0;
+  const shift = typeof climateShift === 'function' ? climateShift() : 0;
   return LAW_STEPS.find(([edge]) => p.heat >= edge - (edge ? shift : 0))[1];
 }
 

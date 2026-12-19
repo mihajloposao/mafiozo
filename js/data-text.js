@@ -79,4 +79,4 @@ function yearBeat(p = P) {
   return line.replace('{n}', pick(FIRST_M.concat(FIRST_F))).replace('{o}', pick(LAST)).replace('{boss}', `${pick(FIRST_M)} ${pick(LAST)}`)
     .replace('{fam}', pick(FAMILIES)).replace('{place}', pick(['the docks', 'the Strip', 'the old market']));
 }
-registerHook('openYear', () => { note(yearBeat(), 'beat'); });
+registerHook('openYear', () => { if (P.seen.worldBeat !== P.age) note(yearBeat(), 'beat'); });
