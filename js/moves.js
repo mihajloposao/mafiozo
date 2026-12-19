@@ -9,7 +9,7 @@
 // Needs at call time: P, ok/bad/meh, brawl, rnd, chance, pick, check, gain, cash, hpMax, lawCaught, tune.js, city.js, minigames.js.
 
 const heatAt = n => (P.age < 13 ? 0 : n); // children never gain heat (owner)
-const lootOf = (unit, tier) => Math.round(unit * tier * rnd(60, 140) / 100 * (P.fam ? 1 : TUNE.soloLoot));
+const lootOf = (unit, tier) => Math.round(unit * tier * rnd(60, 140) / 100 * (P.fam ? 1 - famCut() : TUNE.soloLoot));
 const placeObj = c => (c && c.place ? (typeof c.place === 'string' ? placeById(c.place) : c.place) : null);
 // A place for a move: the one the menu passed, else a known open one of the given types/ids, else a rumour, else any.
 function pickPlace(c, types) {

@@ -101,6 +101,8 @@ const sel = {
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   await page.addInitScript(initScript, { seed: SEED, full: FULL });
   await page.goto('file://' + path.resolve(__dirname, '..', 'index.html'));
+  // Until game.js calls drawYear() itself, route the yearly challenge through the data-driven draw (events-childhood.js).
+  await page.evaluate(() => { if (typeof drawYear === 'function' && typeof queueChallenge === 'function' && !/drawYear/.test(queueChallenge.toString())) queueChallenge = () => { P.pending.unshift(...drawYear()); }; });
   if (!FULL) await page.evaluate(stubMinigames);
 
   const rand = n => Math.floor(Math.random() * n);
@@ -122,7 +124,8 @@ const sel = {
   const expect = (ok, msg) => { if (!ok) failures.push(msg); console.log(`${ok ? 'PASS' : 'FAIL'}  ${msg}`); };
   let samples = [], extras = {};
   const debugLives = n => page.evaluate(({ n, seed }) => {
-    const natural = (typeof NATURAL_CAUSES !== 'undefined' ? [].concat(NATURAL_CAUSES.free || NATURAL_CAUSES, NATURAL_CAUSES.prison || []) : []).concat(typeof CORE_CAUSES !== 'undefined' ? CORE_CAUSES : []);
+    const flat = c => (c ? (Array.isArray(c) ? c : [].concat(c.free || [], c.prison || [])) : []);
+    const natural = flat(typeof NATURAL_CAUSES !== 'undefined' ? NATURAL_CAUSES : null).concat(flat(typeof CORE_CAUSES !== 'undefined' ? CORE_CAUSES : null));
     const out = [], samples = [];
     for (let i = 0; i < n; i++) {
       DEBUG.setSeed(seed + i);
@@ -132,38 +135,92 @@ const sel = {
       out.push({ first: P.first, last: P.last, age: P.age, alive: P.alive, cause: P.cause || '', money: P.money, health: P.health, str: P.str, smarts: P.smarts,
         respect: P.respect, heat: P.heat, soul: P.soul, fam: P.fam ? P.fam.name + ' (rank ' + P.fam.rank + ')' : '', peak: P.tally && P.tally.peak,
         title: typeof finalTitle === 'function' && !P.alive ? finalTitle(P) : '', natural: natural.includes(P.cause), moves: r.moves, minigames: r.minigames, events: r.events,
+        arrests: ((P.dossiers || {}).criminal || []).length, prison: (P.tally && P.tally.prison) || 0, school: ((P.dossiers || {}).school || []).length, expelled: !!(P.school && P.school.expelled), pupils: Object.values(P.people || {}).filter(x => x.role === 'pupil' || (x.origin || '').includes('class of')).length,
         empty: log.filter(b => b.age >= 5 && b.age < P.age && !(b.items || []).length).length });
       if (i < 2) samples.push(log.map(b => `age ${b.age}: ${(b.items || []).map(x => x.text).join(' | ')}`));
     }
     DEBUG.setSeed(null);
     return { out, samples };
   }, { n, seed: SEED == null ? 1 : SEED });
+  // A natural death through the real Age +1 button: the certificate (.dead) shows and the save says the life is over.
+  const uiDeath = async () => {
+    await page.evaluate(() => { DEBUG.newLife('Ui', 'Death', 'M'); DEBUG.setState({ age: 60, health: 100 }); P.pending = []; P.dieAt = 60; P.state = 'free'; save(); render(); });
+    await page.evaluate(() => document.querySelector('[data-do=age]').click());
+    await page.waitForTimeout(150);
+    return page.evaluate(() => { const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); return !!document.querySelector('.dead') && !P.alive && !!saved && saved.alive === false; });
+  };
   // Scenario and structure checks (wave-1 acceptance 3-5); returns plain data for the assertions.
   const debugScenarios = () => page.evaluate(() => {
-    const res = { negMoney: 0, broke: 0, certs: 0, runs: 30, noTitle: 0, rooms: [], mgFor: {}, menuAt: {}, tabOver: 0 };
+    const res = { debtOver: 0, brokeLeft: 0, big: { years: 0, started: 0 }, resolved: {}, save: null, events: [], schoolMoves: [], negMoney: 0, broke: 0, certs: 0, runs: 30, noTitle: 0, rooms: [], mgFor: {}, menuAt: {}, tabOver: 0 };
     const orig = headlessEvent;
     headlessEvent = (bot, stats) => { if (P.pending[0] && P.pending[0].id === 'broke') res.broke++; return orig(bot, stats); };
     for (let i = 0; i < res.runs; i++) {
       DEBUG.setSeed(9000 + i);
       DEBUG.newLife('Scen', 'Ario' + i, 'M');
       DEBUG.setState({ age: 25, money: 300, health: 100, str: 30, smarts: 50 });
-      DEBUG.runYears(40, { moves: (p, avail) => { if (p.money < 0) res.negMoney++; return avail.length ? [avail[Math.floor(Math.random() * avail.length)].id] : []; } });
-      if (P.money < 0) res.negMoney++;
+      DEBUG.runYears(40, { moves: (p, avail) => { if (p.money < 0) res.negMoney++; if (p.debt > 10000) res.debtOver++; return avail.length ? [avail[Math.floor(Math.random() * avail.length)].id] : []; } });
+      if (P.money < 0 || P.debt < 0) res.negMoney++;
+      if (P.debt > 10000) res.debtOver++;
       if (!P.alive) { const t = finalTitle(P); if (!t) res.noTitle++; else res.certs++; try { render(); } catch (e) { res.noTitle++; } }
     }
     headlessEvent = orig;
     res.rooms = allRoomProblems();
+    // A minigame counts when it resolves: autoPlay's end callback ran and returned an outcome that settle can apply.
+    const origAuto = autoPlay; let startedN = 0, resolvedN = 0;
+    autoPlay = (r, bot, stats) => { const mg = !!(r.fight || r.sneak || r.safe || r.memory || r.sling); const out = origAuto(r, bot, stats); if (mg) { startedN++; if (out && typeof out.text === 'string' && out.fx !== undefined) resolvedN++; } return out; };
     for (const id of ['fightnight', 'holdup', 'breakin']) {
-      let games = 0, moves = 0;
+      let moves = 0; startedN = 0; resolvedN = 0;
       for (let i = 0; i < 60; i++) {
         DEBUG.setSeed(500 + i);
         if (!P || !P.alive || P.age > 60) { DEBUG.newLife('Mg', 'Test', 'M'); }
         DEBUG.setState({ age: 20, money: 100000, health: 100, heat: 0, str: 40, smarts: 60 });
         P.done = {}; P.big = 0; P.pending = []; P.state = 'free';
-        const r = DEBUG.runYears(1, { skill: 0.5, moves: () => [id] });
-        games += r.minigames; moves += r.moves;
+        moves += DEBUG.runYears(1, { skill: 0.5, moves: () => [id] }).moves;
       }
-      res.mgFor[id] = { games, moves };
+      res.mgFor[id] = { games: startedN, resolved: resolvedN, moves };
+    }
+    // Big slots: two Big moves a year for five years must all start (P.big resets each year).
+    DEBUG.newLife('Big', 'Slots', 'M');
+    for (let y = 0; y < 5; y++) {
+      DEBUG.setState({ age: 20 + y, money: 100000, health: 100, heat: 0, str: 40, smarts: 60 });
+      P.pending = []; P.state = 'free';
+      const r = DEBUG.runYears(1, { moves: () => ['fightnight', 'holdup'] });
+      res.big.years++; res.big.started += r.moves;
+      if (!P.alive) break;
+    }
+    autoPlay = origAuto;
+    // Save round trip: what load() returns is what was saved, field for field.
+    DEBUG.newLife('Save', 'Trip', 'F'); DEBUG.runYears(25, {});
+    if (P.alive) { save(); const back = load(); res.save = JSON.stringify(back) === JSON.stringify(JSON.parse(JSON.stringify(P))); } else res.save = 'dead';
+    // Every challenge, moral and school story instantiates: text without "undefined" or "{", every choice applies.
+    const bad = [];
+    const evIds = [...CHALLENGES.map(c => c.id), ...(typeof MORALS !== 'undefined' ? MORALS.map(m => m.id) : [])];
+    for (const id of evIds) {
+      const e = EVENTS.find(x => x.id === id);
+      if (!e) { bad.push(id + ': missing'); continue; }
+      for (let n = 0; n < 3; n++) {
+        DEBUG.newLife('Ev', 'Test', 'M');
+        const lo = (CHALLENGES.find(c => c.id === id) || MORALS.find(m => m.id === id)).min;
+        DEBUG.setState({ age: lo, money: 500 }); P.pending = [];
+        try {
+          const c = makeCtx(e), t = typeof e.title === 'function' ? e.title(P, c) : e.title, tx = e.text(P, c);
+          if (/undefined|\{|NaN/.test(t + ' ' + tx)) bad.push(`${id}: text leaks (${(t + ' ' + tx).slice(0, 80)})`);
+          e.choices.forEach((ch, i) => {
+            DEBUG.setState({ money: 500, health: 30 }); P.alive = true;
+            const lab = typeof ch.label === 'function' ? ch.label(P, c) : ch.label;
+            if (/undefined|\{/.test(lab)) bad.push(`${id}: label leaks`);
+            const r = autoPlay(ch.run(P, c) || meh('x'), {}, { minigames: 0 });
+            if (r) { const o = JSON.stringify(r.fx || {}); if (/undefined|\{|NaN/.test(r.text) || /null/.test(o)) bad.push(`${id}/${i}: outcome leaks ${(r.text + o).slice(0, 80)}`); settle(r); }
+          });
+        } catch (err) { bad.push(`${id}: ${err.message}`); }
+      }
+    }
+    res.events = bad;
+    // School moves run for a child with a class.
+    res.classOk = true; for (let k = 0; k < 20; k++) { DEBUG.newLife('Cl', 'Ass', 'M'); if (classOf().length !== 7 || !teacherOf()) res.classOk = false; }
+    DEBUG.newLife('Sch', 'Ool', 'M'); DEBUG.setState({ age: 11 });
+    for (const m of MOVES.filter(x => x.group === 'school')) {
+      for (let n = 0; n < 8; n++) { try { P.alive = true; P.health = 30; const r = autoPlay(m.run(P, {}) || meh('x'), {}, { minigames: 0 }); if (r) { if (/undefined|\{/.test(r.text)) res.schoolMoves.push(m.id + ' leaks'); settle(r); } } catch (err) { res.schoolMoves.push(m.id + ': ' + err.message); } }
     }
     for (const age of [14, 17, 20, 30, 45, 60]) {
       DEBUG.newLife('Menu', 'Test', 'M');
@@ -177,6 +234,27 @@ const sel = {
         for (const t in tabs) if (Math.min(tabs[t], MENU_MAX) > 6) res.tabOver++;
       }
     }
+    // Family life (04): a member of each family plays 16 years; jobs run, wage is paid, ranks are earned.
+    res.fam = { lives: 0, soldier: 0, capo: 0, dropped: 0, left: 0, jobs: 0, fjobs: 0, kinds: {}, bad: [] };
+    for (let k = 0; k < 40; k++) {
+      DEBUG.setSeed(900 + k);
+      DEBUG.newLife('Fam', 'Test' + k, k % 2 ? 'F' : 'M'); DEBUG.setState({ age: 17, health: 100, money: 1000, respect: 30, smarts: 60, str: 50 });
+      joinFamily(['Moretti', 'Volkov', 'Delacroix', 'Castellano'][k % 4], 'test');
+      let fj = 0;
+      const seen = new Set();
+      try {
+        for (let y = 0; y < 16 && P.alive; y++) {
+          DEBUG.runYears(1, { skill: 0.7, choose: (e, c, labels) => { if (e.id === 'fjob') { fj++; seen.add(c.kind); } return 0; }, moves: (p, avail) => avail.filter(m => /^(job:ask|sitdown)$/.test(m.id)).map(m => m.id) });
+          if (P.fam && (P.fam.trust < 0 || P.fam.trust > 100 || isNaN(P.fam.trust))) res.fam.bad.push('trust ' + P.fam.trust);
+        }
+      } catch (err) { res.fam.bad.push(err.message); }
+      res.fam.lives++; res.fam.fjobs += fj; seen.forEach(x => { res.fam.kinds[x] = (res.fam.kinds[x] || 0) + 1; });
+      if (P.fam && P.fam.rank >= 1 || P.flags.promoted) res.fam.soldier++;
+      if (P.fam && P.fam.rank >= 2) res.fam.capo++;
+      if (P.flags.fallen) res.fam.dropped++;
+      if (P.fam && P.fam.joined == null) res.fam.bad.push('famInit never ran');
+      for (const b of P.log || []) for (const it of b.items || []) if (/undefined|NaN|\{who\}|\{boss\}|\[object/.test(it.text)) res.fam.bad.push('text leak: ' + it.text.slice(0, 80));
+    }
     DEBUG.setSeed(null);
     return res;
   });
@@ -187,6 +265,7 @@ const sel = {
   if (useDebug) {
     const r = await debugLives(LIVES);
     lives.push(...r.out); samples = r.samples; extras = await debugScenarios();
+    extras.uiDeath = await uiDeath();
     console.log(`headless: ${lives.length} lives via DEBUG.runYears`);
   }
   for (let life = 1; life <= (useDebug ? 0 : LIVES); life++) {
@@ -281,15 +360,33 @@ const sel = {
     const to18 = lives.filter(l => l.age >= 18).length / lives.length;
     expect(to18 >= 0.8, `at least 80% of lives reach 18 (${Math.round(to18 * 100)}%)`);
     if (useDebug) {
-      expect(extras.negMoney === 0, `scenario age 25 x ${extras.runs} bots, 40 years: money never negative (${extras.negMoney} breaches)`);
+      expect(extras.negMoney === 0 && extras.debtOver === 0, `scenario age 25 x ${extras.runs} bots, 40 years: money and debt never negative and debt never above $10,000 (${extras.negMoney} negative, ${extras.debtOver} over the cap)`);
       expect(extras.broke > 0, `scenario: the broke event fires in some bots (${extras.broke} times)`);
       expect(extras.noTitle === 0 && extras.certs > 0, `scenario: a certificate title renders for every death (${extras.certs} deaths, ${extras.noTitle} without a title)`);
+      const badTitles = lives.filter(l => !l.alive && !/^the /.test(l.title));
+      expect(badTitles.length === 0, `every one of ${lives.length} deaths has a title matching /^the / (${badTitles.length} not: ${[...new Set(badTitles.map(l => l.title))].slice(0, 3).join(' | ')})`);
       expect(extras.rooms.length === 0, `every sneak room and its mirror passes the BFS test${extras.rooms.length ? ': ' + extras.rooms.join('; ') : ''}`);
-      for (const [id, v] of Object.entries(extras.mgFor)) expect(v.moves > 0 && v.games > 0, `P0 move ${id} runs and starts a minigame under the auto-resolver (${v.moves} runs, ${v.games} minigames)`);
+      for (const [id, v] of Object.entries(extras.mgFor)) expect(v.moves > 0 && v.games > 0 && v.resolved === v.games, `P0 move ${id}: every minigame it starts resolves to an outcome (${v.moves} runs, ${v.games} started, ${v.resolved} resolved)`);
+      expect(extras.big.started === extras.big.years * 2, `Big slots: two Big moves a year for ${extras.big.years} years all start (${extras.big.started} of ${extras.big.years * 2})`);
+      expect(extras.save === true, `save round trip: load() returns what save() stored (${extras.save})`);
+      expect(extras.events.length === 0, `every challenge and moral story instantiates cleanly and every choice applies${extras.events.length ? ': ' + extras.events.slice(0, 4).join('; ') : ''}`);
+      expect(extras.schoolMoves.length === 0, `school moves run without leaks or errors${extras.schoolMoves.length ? ': ' + extras.schoolMoves.slice(0, 3).join('; ') : ''}`);
+      expect(extras.uiDeath === true, `a death through the Age +1 button shows the certificate and is saved (${extras.uiDeath})`);
+      const arrested = lives.filter(l => l.arrests > 0).length;
+      expect(arrested > 0, `arrests happen: ${arrested} of ${lives.length} lives have a criminal file`);
+      expect(extras.classOk, 'every life is born with a class of 7 pupils and a teacher');
       expect(extras.tabOver === 0, 'no tab shows more than 6 items');
       expect(extras.menuAt[14].activities + extras.menuAt[14].crime >= 4, `at age 14 at least 4 moves are visible (${extras.menuAt[14].activities + extras.menuAt[14].crime})`);
       const empties = Object.entries(extras.menuAt).filter(([a, v]) => +a >= 14 && (v.activities === 0 || v.crime === 0)).map(([a]) => a);
       expect(empties.length === 0, `no empty menu from 14 on${empties.length ? ' (empty at ages ' + empties.join(', ') + ')' : ''}`);
+      if (extras.fam) {
+        const F = extras.fam;
+        console.log(`family lives: ${F.lives}, fjob events ${F.fjobs}, kinds ${JSON.stringify(F.kinds)}, Soldier+ ${F.soldier}, Capo+ ${F.capo}, dropped ${F.dropped}`);
+        expect(F.bad.length === 0, `family lives run clean (${F.bad.slice(0, 3).join('; ')})`);
+        expect(F.fjobs >= F.lives * 8, `members get a yearly assignment (${F.fjobs} in ${F.lives} lives)`);
+        expect(Object.keys(F.kinds).length >= 4, 'all four fjob kinds appear');
+        expect(F.soldier >= F.lives / 3, `a third of members reach Soldier within 16 years (${F.soldier}/${F.lives})`);
+      }
       const emptyYears = lives.reduce((n, l) => n + l.empty, 0);
       expect(emptyYears === 0, `every year has an opening event or a beat (${emptyYears} empty log years over ${lives.length} lives)`);
     } else console.log('NOTE DEBUG not available: scenario assertions skipped (UI path only)');
