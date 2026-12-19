@@ -234,6 +234,27 @@ const sel = {
         for (const t in tabs) if (Math.min(tabs[t], MENU_MAX) > 6) res.tabOver++;
       }
     }
+    // Family life (04): a member of each family plays 16 years; jobs run, wage is paid, ranks are earned.
+    res.fam = { lives: 0, soldier: 0, capo: 0, dropped: 0, left: 0, jobs: 0, fjobs: 0, kinds: {}, bad: [] };
+    for (let k = 0; k < 40; k++) {
+      DEBUG.setSeed(900 + k);
+      DEBUG.newLife('Fam', 'Test' + k, k % 2 ? 'F' : 'M'); DEBUG.setState({ age: 17, health: 100, money: 1000, respect: 30, smarts: 60, str: 50 });
+      joinFamily(['Moretti', 'Volkov', 'Delacroix', 'Castellano'][k % 4], 'test');
+      let fj = 0;
+      const seen = new Set();
+      try {
+        for (let y = 0; y < 16 && P.alive; y++) {
+          DEBUG.runYears(1, { skill: 0.7, choose: (e, c, labels) => { if (e.id === 'fjob') { fj++; seen.add(c.kind); } return 0; }, moves: (p, avail) => avail.filter(m => /^(job:ask|sitdown)$/.test(m.id)).map(m => m.id) });
+          if (P.fam && (P.fam.trust < 0 || P.fam.trust > 100 || isNaN(P.fam.trust))) res.fam.bad.push('trust ' + P.fam.trust);
+        }
+      } catch (err) { res.fam.bad.push(err.message); }
+      res.fam.lives++; res.fam.fjobs += fj; seen.forEach(x => { res.fam.kinds[x] = (res.fam.kinds[x] || 0) + 1; });
+      if (P.fam && P.fam.rank >= 1 || P.flags.promoted) res.fam.soldier++;
+      if (P.fam && P.fam.rank >= 2) res.fam.capo++;
+      if (P.flags.fallen) res.fam.dropped++;
+      if (P.fam && P.fam.joined == null) res.fam.bad.push('famInit never ran');
+      for (const b of P.log || []) for (const it of b.items || []) if (/undefined|NaN|\{who\}|\{boss\}|\[object/.test(it.text)) res.fam.bad.push('text leak: ' + it.text.slice(0, 80));
+    }
     DEBUG.setSeed(null);
     return res;
   });
@@ -358,6 +379,14 @@ const sel = {
       expect(extras.menuAt[14].activities + extras.menuAt[14].crime >= 4, `at age 14 at least 4 moves are visible (${extras.menuAt[14].activities + extras.menuAt[14].crime})`);
       const empties = Object.entries(extras.menuAt).filter(([a, v]) => +a >= 14 && (v.activities === 0 || v.crime === 0)).map(([a]) => a);
       expect(empties.length === 0, `no empty menu from 14 on${empties.length ? ' (empty at ages ' + empties.join(', ') + ')' : ''}`);
+      if (extras.fam) {
+        const F = extras.fam;
+        console.log(`family lives: ${F.lives}, fjob events ${F.fjobs}, kinds ${JSON.stringify(F.kinds)}, Soldier+ ${F.soldier}, Capo+ ${F.capo}, dropped ${F.dropped}`);
+        expect(F.bad.length === 0, `family lives run clean (${F.bad.slice(0, 3).join('; ')})`);
+        expect(F.fjobs >= F.lives * 8, `members get a yearly assignment (${F.fjobs} in ${F.lives} lives)`);
+        expect(Object.keys(F.kinds).length >= 4, 'all four fjob kinds appear');
+        expect(F.soldier >= F.lives / 3, `a third of members reach Soldier within 16 years (${F.soldier}/${F.lives})`);
+      }
       const emptyYears = lives.reduce((n, l) => n + l.empty, 0);
       expect(emptyYears === 0, `every year has an opening event or a beat (${emptyYears} empty log years over ${lives.length} lives)`);
     } else console.log('NOTE DEBUG not available: scenario assertions skipped (UI path only)');
