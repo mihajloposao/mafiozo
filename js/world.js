@@ -213,3 +213,6 @@ EVENTS.push(
       { label: 'Not for me', run: () => meh('You shook your head. The offer was not offended. Offers rarely are.') },
     ] })),
 );
+
+// The strongest family's power (1-10), from the living world; the top of an own organization must beat it (05).
+const strongestFamilyPower = () => { const w = ensureWorld(); return Math.max(...FAMS().map(f => w.fam[f].power || 1)); };
