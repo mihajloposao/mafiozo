@@ -486,3 +486,8 @@ label, legend { font: 400 12px/1 var(--f-type); letter-spacing: .16em; text-tran
 .stamp.entry { color: var(--cream); }
 .cast { display: flex; flex-wrap: wrap; gap: 6px; }
 .cast span { padding: 4px 8px; border: 1px solid var(--rule); border-radius: 12px; font: 400 12px/1.2 var(--f-body); color: var(--cream-2); }
+.goals { margin: 0; padding-left: 18px; font: 400 14px/1.5 var(--f-body); color: var(--cream-2); }
+.cover-in .tabs { margin: 8px 0; }
+.cover-in .tabs { position: relative; z-index: 2; flex: none; min-height: 46px; }
+.stamp.promoted { color: var(--gold); }
+.stamp.demoted { color: var(--red); }

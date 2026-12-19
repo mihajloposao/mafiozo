@@ -36,7 +36,7 @@ function sentenceStep(S, weight, o = {}) {
   if (o.bank) st++;
   if (P.state === 'prison') st++;
   if (P.flags.probation >= P.age) st++;
-  st += o.extra || 0;
+  st += (o.extra || 0) + (P.flags.extraStep || 0); P.flags.extraStep = 0; // an indictment (05) weighs on the next sentence
   st = clamp(st, 0, 4);
   if (weight >= 3) st = Math.max(st, 3);
   if (P.age < 18) st = Math.min(st, 2);
@@ -70,6 +70,7 @@ function sentence(c, o = {}) {
 function sentenceTerm(c, st, plea, lead) {
   const years = P.age < 18 ? 1 : SENTENCE_YEARS[st];
   enterPrison(years);
+  P.flags.lastSentence = P.age;
   return { ...bad(`${lead}${years === 1 ? 'One year' : `${years} years`} ${P.age < 18 ? 'in juvenile hall' : 'at Saltmarsh'}. The judge wishes you a productive stay.`, { ...plea }, ''), tone: 'arrested' };
 }
 

@@ -232,7 +232,11 @@ const play = (r, title) => (r.fight ? startFight(r, title) : r.sneak ? startSnea
 
 // Puts an outcome into the life (stats, extras, log line, death at 0 HP). Returns the stat summary text.
 function settle(r) {
-  const fx = applyFx(r.fx);
+  let fx = applyFx(r.fx);
+  const extra = [];
+  if (r.ex && r.ex.trust && P.fam) extra.push(`Trust ${signed(r.ex.trust)}`);
+  if (r.ex && r.ex.op && typeof person === 'function') for (const [id, n] of Object.entries(r.ex.op)) { const w = person(id); if (w && n) extra.push(`${w.first || w.name} ${signed(n)}`); }
+  if (extra.length) fx = [fx, ...extra].filter(Boolean).join(' · ');
   note(r.text, r.tone || 'meh', fx);
   applyEx(r.ex);
   if (P.health <= 0 && P.alive) die(r.cause || 'Your injuries were too much');
@@ -254,7 +258,7 @@ function resolve(r, title) {
 }
 
 // Stamps and stat lines. An fx summary reads like "+$300 · Respect +4 · Heat -2".
-const STAMP = { good: 'Good', bad: 'Bad', meh: 'Noted', arrested: 'Arrested', released: 'Released', entry: 'Entry' };
+const STAMP = { good: 'Good', bad: 'Bad', meh: 'Noted', arrested: 'Arrested', released: 'Released', entry: 'Entry', promoted: 'Promoted', demoted: 'Demoted' };
 const stamp = (tone, size = '') => (STAMP[tone] ? `<em class="stamp ${tone} ${size}">${STAMP[tone]}</em>` : '');
 const fxParts = fx => fx.split(' · ').map(s => {
   const m = s.match(/^(.+) ([+-]\d+)$/), [label, v] = m ? [m[1], m[2]] : ['Cash', s], minus = v.startsWith('-');
@@ -1585,6 +1589,11 @@ const SHEETS = {
     const m = MOVES.find(x => x.id === UI.pick), who = (m && m.pick && m.pick()) || [];
     return ['Who?', list(who.slice(0, 6).map(w => `<button class="item" data-pp="${esc(m.id)}|${esc(w.id)}"><span class="nm">${esc(w.name)}</span><span class="ds">${esc([w.role, typeof feel === 'function' ? feel(w) : ''].filter(Boolean).join(' · '))}</span></button>`))];
   },
+  hall() {
+    const h = hallRead(), b = h.best;
+    const lives = h.lives.length ? h.lives.map(l => `<div><dt>${esc(l.name)} · ${esc(cap(l.title))}</dt><dd>${l.age} · ${esc((l.cause || '').slice(0, 24))}</dd></div>`).join('') : '<div><dt>No lives on file. A first one is overdue.</dt><dd></dd></div>';
+    return ['Lives on file', `${facts([['Most cash', cash(b.peak)], ['Peak respect', b.peakRespect], ['Highest position', b.topN], ['Territory', b.places], ['People', b.crew], ['Longest life', b.years]])}<dl class="facts">${lives}</dl>`];
+  },
   place() {
     const m = MOVES.find(x => x.id === UI.pick), places = (m && placesFor(m)) || [];
     return ['Where?', list(places.map(pl => `<button class="item" data-pl="${esc(m.id)}|${esc(pl.id)}"><span class="nm">${esc(pl.name)}</span><span class="ds">${esc(pl.district || '')}</span></button>`))];
@@ -1597,18 +1606,65 @@ const SHEETS = {
     if (P.age < 14) return ['Crime', msg('Too young for this life. For now.')];
     return menuSheet('crime', 'Crime');
   },
-  life() { // the folder's cover, full screen
-    const f = P.fam, rows = [['Born', `${P.born} · ${P.district}`], ['Age', P.age, 'num'], ['Family', f ? f.name : 'None', f ? '' : 'none'],
-      ...(f ? [['Rank', FAM_RANKS[f.rank]]] : []), ['Cash', cash(P.money), `num${P.money > 0 ? ' c-up' : ''}`]];
+  life() { // the folder's cover, full screen, with tabs: File, Dossiers, Records
+    const tab = UI.ptab || 'file', f = P.fam;
+    const tabs = ['file', 'dossiers', 'records'].map(k => `<button role="tab" class="${k === tab ? 'on' : ''}" data-ptab="${k}">${{ file: 'File', dossiers: 'Dossiers', records: 'Records' }[k]}</button>`).join('');
+    let body;
+    if (tab === 'dossiers') body = dossierPage();
+    else if (tab === 'records') body = recordsPage();
+    else {
+      const rows = [['Born', `${P.born} · ${P.district}`], ['Age', P.age, 'num'], ['Stage', stageOf(P)], ['Standing', standingTitle()], ['Family', f ? f.name : 'None', f ? '' : 'none'],
+        ...(f ? [['Rank', FAM_RANKS[f.rank]]] : []), ['Cash', cash(P.money), `num${P.money > 0 ? ' c-up' : ''}`], ...(P.debt ? [['Owed', cash(P.debt), 'c-down']] : [])];
+      body = `${facts(rows)}${goalLines()}<h3 class="rule-h">Record</h3>${statGrid({}, 'big')}${DEV ? `<h3 class="rule-h">Test rooms</h3>${TEST_ROOMS}` : ''}<div class="list" id="restart"><button class="item danger" data-do="askRestart"><span class="nm">Start a New Life</span><span class="ds">This life and its save end for good.</span></button></div>`;
+    }
     return ['Profile', `<div class="cover-scr" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="tabrow"><div class="tab"><span>${esc(P.last)}, ${esc(P.first)}</span></div><button class="ghost" data-close>Close</button></div>
       <div class="cover"><span class="clip" aria-hidden="true"></span><div class="cover-in">
       <div class="head"><div><p class="kicker">Personal file · ${CITY}</p><h2 class="name" id="sheet-title">${esc(P.first)} ${esc(P.last)}</h2></div>${f ? seal(f.name, true, 'xl') : ''}</div>
-      <hr class="dash">${facts(rows)}<h3 class="rule-h">Record</h3>${statGrid({}, 'big')}<h3 class="rule-h">Test rooms</h3>` +
-      `<div class="list"><button class="item seek" data-do="slingTest"><span class="nm">Slingshot Test Room</span><span class="ds">Try the new slingshot minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="fightTest"><span class="nm">Fight Test Room</span><span class="ds">Try the new fight rules. Nothing here affects your life.</span></button><button class="item seek" data-do="memoryTest"><span class="nm">Memory Test Room</span><span class="ds">Try the new collecting minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="safeTest"><span class="nm">Safe Test Room</span><span class="ds">Try the new safe-cracking minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="sneakTest"><span class="nm">Sneak Test Room</span><span class="ds">Try the new sneaking minigame. Nothing here affects your life.</span></button></div><div class="list" id="restart"><button class="item danger" data-do="askRestart"><span class="nm">Start a New Life</span><span class="ds">This life and its save end for good.</span></button></div>` +
-      `<p class="ver">Mafiozo 0.37</p></div></div></div>`];
+      <div class="tabs" role="tablist">${tabs}</div><hr class="dash">${body}<p class="ver">Mafiozo 0.4</p></div></div></div>`];
   },
 };
+
+// ---------- Profile pages (13 section 6) ----------
+const TEST_ROOMS = `<div class="list"><button class="item seek" data-do="slingTest"><span class="nm">Slingshot Test Room</span><span class="ds">Try the new slingshot minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="fightTest"><span class="nm">Fight Test Room</span><span class="ds">Try the new fight rules. Nothing here affects your life.</span></button><button class="item seek" data-do="memoryTest"><span class="nm">Memory Test Room</span><span class="ds">Try the new collecting minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="safeTest"><span class="nm">Safe Test Room</span><span class="ds">Try the new safe-cracking minigame. Nothing here affects your life.</span></button><button class="item seek" data-do="sneakTest"><span class="nm">Sneak Test Room</span><span class="ds">Try the new sneaking minigame. Nothing here affects your life.</span></button></div><div class="list" id="restart"><button class="item danger" data-do="askRestart"><span class="nm">Start a New Life</span><span class="ds">This life and its save end for good.</span></button></div>`;
+const standingTitle = () => {
+  const n = standingNow(P);
+  if (P.fam) return FAM_RANKS[P.fam.rank];
+  if (!n) return 'Nobody';
+  return (P.org ? OWN_NAMES : SOLO_NAMES)[n].replace(/^the /, '');
+};
+// "What the street is saying": one to three live lines from the state (13 section 10.1).
+function goalLines() {
+  const g = [];
+  if (P.state === 'prison') g.push(`Inside for ${plural(P.prison.left, 'more year')}.`);
+  else {
+    if (P.age >= 16 && !P.fam && !P.org) g.push('The families are listening for new names.');
+    if (P.fam && P.fam.rank < 4) g.push(`The ${clan(P.fam.name)} are watching who earns the next rank.`);
+    if (P.org) g.push(`${P.org.name}: ${plural(P.org.crew.length, 'person')}, ${plural(P.org.places.length, 'place')}. Take another street.`);
+    if (P.heat >= 50) g.push('The law is close. Lie low.');
+    if (P.fall) g.push('Something in the building has changed. It is not too late.');
+    if (!g.length) g.push(P.age < 13 ? 'Growing up is a full-time job.' : 'Nothing urgent. The city is patient.');
+  }
+  return `<h3 class="rule-h">What the street is saying</h3><ul class="goals">${g.slice(0, 3).map(t => `<li>${esc(t)}</li>`).join('')}</ul>`;
+}
+function dossierPage() {
+  const sect = (inst, title, label) => {
+    const list = P.dossiers[inst] || [];
+    const lines = list.length ? list.slice(-12).map(e => `<div><dt>${P.born + e.age} · ${esc(e.what)}</dt><dd>${['', 'Light', 'Heavy', 'Grave'][e.weight] || ''}</dd></div>`).join('') : `<div><dt>Nothing on file.</dt><dd></dd></div>`;
+    return `<h3 class="rule-h">${title}</h3><dl class="facts">${lines}</dl>${label ? `<p class="hint">${esc(label)}</p>` : ''}`;
+  };
+  const crim = typeof recordScore === 'function' ? Math.round(recordScore()) : 0;
+  const status = P.state === 'prison' ? `Serving: ${plural(P.prison.left, 'year')} left.` : P.flags.probation >= P.age ? 'On parole.' : `Law: ${lawLabel(P)}.`;
+  return sect('criminal', 'Criminal file', `${status} Weight of the file: ${crim}.`) + sect('school', 'School file', '');
+}
+function recordsPage() {
+  const h = hallRead(), b = h.best;
+  const mine = recordRows(P.tally, {});
+  const lives = h.lives.length ? h.lives.map(l => `<div><dt>${esc(l.name)} · ${esc(cap(l.title))}</dt><dd>${l.age} · ${esc((l.cause || '').slice(0, 24))}</dd></div>`).join('') : '<div><dt>No lives on file. A first one is overdue.</dt><dd></dd></div>';
+  return `<h3 class="rule-h">This life so far</h3><table class="recs">${mine}</table>
+    <h3 class="rule-h">Best of all lives</h3>${facts([['Most cash', cash(b.peak)], ['Peak respect', b.peakRespect], ['Highest position', b.topN], ['Territory', b.places], ['People', b.crew], ['Longest life', b.years]])}
+    <h3 class="rule-h">Lives on file</h3><dl class="facts">${lives}</dl>`;
+}
 
 function openSheet(kind) {
   const [title, body] = SHEETS[kind]();
@@ -1721,6 +1777,7 @@ function renderStart() {
           </fieldset>
           <div class="row"><button type="button" class="ghost" data-do="randomize">Randomize</button><button type="submit" class="stamp-btn">Begin Life</button></div>
         </form>
+        ${hallRead().lives.length ? `<button type="button" class="ghost" data-sheet="hall">Past lives (${hallRead().lives.length})</button>` : ''}
       </div></div>
     </section>`;
   randomize();
@@ -1810,12 +1867,13 @@ document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
   const d = b.dataset;
-  if (d.sheet) { UI.more = false; openSheet(d.sheet); }
+  if (d.sheet) { UI.more = false; if (d.sheet === 'life') UI.ptab = 'file'; openSheet(d.sheet); }
   else if (d.move) strike(d.move);
   else if (d.seek) seekFamily(d.seek);
   else if (d.mv) doMove(d.mv);
   else if (d.pp) { const [mv, pp] = d.pp.split('|'); doMove(mv, undefined, pp); }
   else if (d.pl) { const [mv, pl] = d.pl.split('|'); doMove(mv, pl); }
+  else if (d.ptab) { UI.ptab = d.ptab; openSheet('life'); }
   else if (d.tab) { const [menu, k] = d.tab.split(':'); UI.tab[menu] = k; UI.more = false; openSheet(menu); }
   else if (d.more) { UI.more = true; openSheet(UI.menu); }
   else if (d.tile) sneakTap(d.tile);
