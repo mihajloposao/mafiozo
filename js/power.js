@@ -144,7 +144,7 @@ function coupEnd(how) {
     return ok('A quiet room, a short silence, a chair that was never going to stay empty. The old men shake your hand. One of them does not look up.', { soul: -20, heat: 20, respect: 10 }, '', { trust: 0, deed: { kind: 'killed', fam: fam.name, size: 3 } });
   }
   if (how === 'caught') {
-    P.fam = null; P.standing = 0; P.flags.fallen = true; computeStanding();
+    P.flags.dropped = true; if (P.standing >= 5) P.flags.fallen = true; P.fam = null; P.standing = 0; computeStanding();
     return { ...bad('Guards, a locked door and a Don who did not need to raise his voice. You are out of the family, or about to be out of everything.', { heat: 10, respect: -10, health: chance(0.4) ? -200 : -rnd(5, 15) }, 'Killed by a Don after a failed coup'), tone: 'bad' };
   }
   return meh('You backed out before the room knew your name. The Don did not hear of it. Probably.', { soul: -2 }, '', { trust: -5 });
@@ -198,7 +198,7 @@ function landFall() {
   const { kind } = P.fall;
   P.fall = null;
   if (kind === 'betrayal') { P.flags.extraStep = 2; applyFx({ respect: -6, heat: 10 }); note('A man you trusted talked. There is an indictment with your name spelled right. The next arrest will weigh more.', 'bad'); }
-  else if (kind === 'coup' && P.fam) { const name = P.fam.name; P.fam = null; P.flags.fallen = true; setStanding(0); P.dir = 'solo'; applyFx({ respect: -15, heat: 15 }); note(`The ${typeof clan === 'function' ? clan(name) : name} voted you out. The vote was unanimous and the walk home was long.`, 'bad'); }
+  else if (kind === 'coup' && P.fam) { const name = P.fam.name; P.flags.dropped = true; if (P.standing >= 5) P.flags.fallen = true; P.fam = null; setStanding(0); P.dir = 'solo'; applyFx({ respect: -15, heat: 15 }); note(`The ${typeof clan === 'function' ? clan(name) : name} voted you out. The vote was unanimous and the walk home was long.`, 'bad'); }
   else { fileAdd('criminal', { what: 'Indictment', weight: 3 }); P.pending.push({ id: 'arrest', c: { what: 'Indictment', weight: 3, S: 6 + recordScore(), raid: true } }); note('The photograph on the commissioner\'s wall turned into a warrant.', 'bad'); }
 }
 EVENTS.push({ id: 'fallwarn', title: 'A Bad Feeling', scene: true, when: () => true,
